@@ -1,8 +1,7 @@
 /* =========================================================
    МИНИ-ПРИЛОЖЕНИЕ: КАТЕГОРИИ → ОБЪЕКТЫ → ЗАДАЧИ
+   + Тестовая среда
    Файл: style.css
-   Тема: "Ночь + фиолетовый" (Палитра 3)
-   Шрифт: системный (Шрифт A) + моно для дат
    ========================================================= */
 
 :root {
@@ -40,8 +39,22 @@ html, body {
 }
 
 body {
-  padding-bottom: 80px; /* место под нижнюю панель */
+  padding-bottom: 80px;
 }
+
+/* ---------- Индикатор тестовой среды ---------- */
+.test-stripe {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 5px;
+  background: var(--danger);
+  z-index: 100;
+  display: none;
+}
+body.test-mode .test-stripe { display: block; }
+body.test-mode { padding-top: 5px; }
 
 /* ---------- Контейнер ---------- */
 .wrap {
@@ -73,13 +86,6 @@ body {
   text-overflow: ellipsis;
 }
 
-.topbar .subtitle {
-  font-size: 13px;
-  color: var(--text-dim);
-  font-weight: 400;
-  margin-top: 2px;
-}
-
 /* ---------- Кнопки ---------- */
 .btn {
   border: 0;
@@ -96,7 +102,6 @@ body {
   gap: 6px;
   min-height: 42px;
 }
-
 .btn:active { transform: scale(0.97); }
 
 .btn-accent { background: var(--accent); color: #fff; }
@@ -113,18 +118,6 @@ body {
   line-height: 1;
 }
 
-.btn-block { width: 100%; }
-
-.btn-link {
-  background: none;
-  border: 0;
-  color: var(--accent);
-  font: inherit;
-  font-weight: 600;
-  padding: 6px 2px;
-  cursor: pointer;
-}
-
 /* ---------- Карточки ---------- */
 .card {
   background: var(--card);
@@ -136,19 +129,9 @@ body {
   position: relative;
 }
 .card:active { background: var(--card-hover); }
+.card h3 { margin: 0 0 4px; font-size: 17px; font-weight: 700; }
+.card .sub { color: var(--text-dim); font-size: 14px; }
 
-.card h3 {
-  margin: 0 0 4px;
-  font-size: 17px;
-  font-weight: 700;
-}
-
-.card .sub {
-  color: var(--text-dim);
-  font-size: 14px;
-}
-
-/* Карточка-объект (с удалением/редактированием) */
 .item-card {
   display: flex;
   align-items: center;
@@ -156,27 +139,9 @@ body {
   cursor: pointer;
 }
 .item-card .item-body { flex: 1; min-width: 0; }
-.item-card .item-title {
-  font-size: 17px;
-  font-weight: 700;
-  word-break: break-word;
-}
-.item-card .item-sub {
-  color: var(--text-dim);
-  font-size: 13px;
-  margin-top: 2px;
-}
-.item-card .chev {
-  color: var(--text-dim);
-  font-size: 20px;
-  line-height: 1;
-  flex: 0 0 auto;
-}
-.item-card .actions {
-  display: flex;
-  gap: 6px;
-  flex: 0 0 auto;
-}
+.item-card .item-title { font-size: 17px; font-weight: 700; word-break: break-word; }
+.item-card .item-sub { color: var(--text-dim); font-size: 13px; margin-top: 2px; }
+.item-card .actions { display: flex; gap: 6px; flex: 0 0 auto; }
 
 /* ---------- Задачи ---------- */
 .task {
@@ -188,34 +153,27 @@ body {
 }
 .task:last-child { border-bottom: 0; }
 .task .body { flex: 1; min-width: 0; }
-.task .name {
-  font-weight: 600;
-  word-break: break-word;
-}
-.task.done .name {
-  text-decoration: line-through;
-  color: var(--text-dim);
-}
-.task .note {
-  color: var(--text-dim);
-  font-size: 13px;
-  margin-top: 2px;
-  word-break: break-word;
-}
-.task .task-meta {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-  align-items: center;
-  margin-top: 6px;
-}
-.task .task-actions {
-  display: flex;
-  gap: 4px;
-  flex: 0 0 auto;
-}
+.task .name { font-weight: 600; word-break: break-word; }
+.task.done .name { text-decoration: line-through; color: var(--text-dim); }
+.task .note { color: var(--text-dim); font-size: 13px; margin-top: 2px; word-break: break-word; }
+.task .task-actions { display: flex; gap: 4px; flex: 0 0 auto; }
 
-/* ---------- Чекбокс-кружок ---------- */
+/* ---------- Записи тестовой среды ---------- */
+.record {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 12px 0;
+  border-bottom: 1px solid var(--border);
+}
+.record:last-child { border-bottom: 0; }
+.record .body { flex: 1; min-width: 0; }
+.record .num { font-weight: 700; font-size: 17px; color: var(--accent); }
+.record .rec-date { color: var(--text-dim); font-size: 13px; margin-top: 2px; }
+.record .rec-note { color: var(--text-dim); font-size: 14px; margin-top: 4px; word-break: break-word; }
+.record .task-actions { display: flex; gap: 4px; flex: 0 0 auto; }
+
+/* ---------- Чекбокс ---------- */
 .check {
   width: 24px;
   height: 24px;
@@ -254,7 +212,6 @@ body {
 .badge.danger { background: var(--danger-soft); color: var(--danger); }
 .badge.muted { background: rgba(255,255,255,0.06); color: var(--text-dim); }
 
-/* ---------- Моноширинный ---------- */
 .mono {
   font-family: ui-monospace, "SF Mono", Consolas, monospace;
   font-size: 13px;
@@ -262,9 +219,7 @@ body {
 }
 
 /* ---------- Поля ввода ---------- */
-.field {
-  margin-bottom: 12px;
-}
+.field { margin-bottom: 12px; }
 .field label {
   display: block;
   font-size: 13px;
@@ -287,15 +242,10 @@ body {
 }
 .field input:focus,
 .field textarea:focus,
-.field select:focus {
-  border-color: var(--accent);
-}
-.field textarea {
-  resize: vertical;
-  min-height: 70px;
-}
+.field select:focus { border-color: var(--accent); }
+.field textarea { resize: vertical; min-height: 70px; }
 
-/* ---------- Нижняя панель / плавающая кнопка ---------- */
+/* ---------- FAB ---------- */
 .fab {
   position: fixed;
   right: 16px;
@@ -318,7 +268,7 @@ body {
 }
 .fab:active { transform: scale(0.94); }
 
-/* ---------- Модальное окно / диалог ---------- */
+/* ---------- Модалка ---------- */
 .modal-backdrop {
   position: fixed;
   inset: 0;
@@ -342,22 +292,21 @@ body {
   from { transform: translateY(30px); opacity: 0; }
   to { transform: translateY(0); opacity: 1; }
 }
-.modal h3 {
-  margin: 0 0 14px;
-  font-size: 18px;
-  font-weight: 700;
-}
-.modal-actions {
-  display: flex;
-  gap: 8px;
-  margin-top: 14px;
-}
+.modal h3 { margin: 0 0 14px; font-size: 18px; font-weight: 700; }
+.modal-actions { display: flex; gap: 8px; margin-top: 14px; }
 .modal-actions .btn { flex: 1; }
 
-/* ---------- Поиск ---------- */
-.search-wrap {
-  margin-bottom: 12px;
+/* ---------- Подсказка ---------- */
+.hint-modal .hint-text {
+  font-size: 15px;
+  line-height: 1.5;
+  color: var(--text);
+  margin-bottom: 14px;
 }
+.hint-modal .hint-text strong { color: var(--accent); }
+
+/* ---------- Поиск ---------- */
+.search-wrap { margin-bottom: 12px; }
 .search-wrap input {
   width: 100%;
   background: var(--card);
@@ -378,14 +327,6 @@ body {
   font-size: 15px;
 }
 
-/* ---------- Скролл-бар (для десктопа) ---------- */
-::-webkit-scrollbar { width: 6px; height: 6px; }
-::-webkit-scrollbar-track { background: transparent; }
-::-webkit-scrollbar-thumb {
-  background: rgba(255,255,255,0.12);
-  border-radius: 3px;
-}
-
 /* ---------- Печать ---------- */
 @media print {
   body {
@@ -394,36 +335,13 @@ body {
     padding: 0 !important;
     font-size: 13pt;
   }
-
-  /* Скрываем всё, что относится к интерфейсу */
-  .topbar,
-  .fab,
-  .modal-backdrop,
-  .search-wrap,
-  .btn,
-  .actions,
-  .chev,
-  .check,
-  .no-print,
-  .item-card,
-  .item-body,
-  .item-sub,
-  .item-title,
-  #app {
+  .test-stripe { display: none !important; }
+  .topbar, .fab, .modal-backdrop, .search-wrap,
+  .btn, .actions, .chev, .check, .no-print, .item-card, #app {
     display: none !important;
   }
-
-  /* Печатаем только область #printArea */
-  #printArea {
-    display: block !important;
-  }
-
-  .wrap {
-    max-width: none;
-    padding: 0;
-    margin: 0;
-  }
-
+  #printArea { display: block !important; }
+  .wrap { max-width: none; padding: 0; margin: 0; }
   .card {
     background: #fff !important;
     color: #000 !important;
@@ -432,40 +350,10 @@ body {
     padding: 10px 12px !important;
     page-break-inside: avoid;
   }
-
-  .card h3,
-  .item-title,
-  .task .name {
-    color: #000 !important;
-    font-weight: 700;
-  }
-
-  .card .sub,
-  .item-sub,
-  .task .note,
-  .task .task-meta {
-    color: #444 !important;
-  }
-
-  .task {
-    border-bottom: 1px solid #ddd !important;
-  }
-
-  .task.done .name {
-    text-decoration: line-through;
-    color: #666 !important;
-  }
-
-  .badge {
-    border: 1px solid #999 !important;
-    background: #fff !important;
-    color: #000 !important;
-  }
-
-  .print-title {
-    display: block !important;
-    font-size: 20pt;
-    font-weight: 700;
-    margin-bottom: 10pt;
-  }
+  .card h3, .item-title, .task .name, .record .num { color: #000 !important; font-weight: 700; }
+  .card .sub, .item-sub, .task .note, .record .rec-date, .record .rec-note { color: #444 !important; }
+  .task, .record { border-bottom: 1px solid #ddd !important; }
+  .badge { border: 1px solid #999 !important; background: #fff !important; color: #000 !important; }
+  .print-title { display: block !important; font-size: 20pt; font-weight: 700; margin-bottom: 10pt; }
 }
+.print-title { display: none; }
