@@ -497,7 +497,7 @@
   },
   {
     "num": "17",
-    "reg": "",
+    "reg": "90322/5",
     "year": "",
     "calving": "",
     "lastCount": "",
@@ -505,6 +505,11 @@
     "lastBull": "",
     "planMain": "",
     "planSub": "",
+    "service": "",
+    "expect": "",
+    "fact": "",
+    "ease": "",
+    "apts": "",
     "m": {
       "jan": "",
       "feb": "",
@@ -519,11 +524,6 @@
       "nov": "",
       "dec": ""
     },
-    "service": "",
-    "expect": "",
-    "fact": "",
-    "ease": "",
-    "apts": "",
     "dup": false
   }
 ]
