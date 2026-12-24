@@ -1,6 +1,5 @@
 /* =========================================================
    РАБОТА — финальный script.js
-   (поиск без сброса клавиатуры + чужие журналы + цифровой ключ)
    ========================================================= */
 
 (function () {
@@ -98,7 +97,7 @@
     return localStorage.getItem(JOURNAL_NAME_KEY) || 'Журнал осеменения';
   }
 
-  // ---------- GitHub API ----------
+  // ---------- GitHub ----------
   function ghHeaders() {
     return {
       'Authorization': 'Bearer ' + ghToken,
@@ -428,7 +427,6 @@
     }
   }
 
-  // ---------- Журнал: фильтрация и обновление списка БЕЗ сброса клавиатуры ----------
   function getFilteredJournalList() {
     const q = searchQuery.trim().toLowerCase();
     const list = viewingOther ? viewingOther.records : journalRecords;
@@ -440,7 +438,6 @@
   }
 
   function updateJournalListContainer() {
-    // Обновляем только контейнер со списком/таблицей (без перерисовки input)
     const filtered = getFilteredJournalList();
 
     const cardsContainer = $('#journalCardsList');
@@ -494,6 +491,7 @@
         <button class="btn btn-icon btn-ghost" id="btnOtherJournal" title="Чужой журнал">👥</button>
         <div class="title">${esc(viewingOther ? ('Журнал: ' + viewingOther.name) : getJournalName())}</div>
         <button class="btn btn-ghost" id="btnSync">Синхр.</button>
+        <button class="btn btn-ghost" id="btnJournalTableView">Таблица</button>
       </div>
     `;
 
@@ -980,7 +978,6 @@
     const btnCompleted = $('#btnCompleted');
     if (btnCompleted) btnCompleted.onclick = goCompleted;
 
-    // ---------- ПОИСК: без перерисовки поля (клавиатура не сбрасывается) ----------
     const searchInput = $('#searchInput');
     if (searchInput) {
       searchInput.addEventListener('input', (e) => {
@@ -1022,7 +1019,6 @@
     });
   }
 
-  // ---------- Подсказка ----------
   function showHintIfNeeded() {
     if (localStorage.getItem(HINT_SHOWN_KEY)) return;
     localStorage.setItem(HINT_SHOWN_KEY, '1');
@@ -1039,7 +1035,6 @@
     `, () => {});
   }
 
-  // ---------- Долгое нажатие ----------
   function setupLongPress() {
     let pressTimer = null;
     let startX = 0, startY = 0;
