@@ -1,6 +1,6 @@
 /* =========================================================
-   РАБОТА — основной файл script.js
-   + Журнал осеменения вместо тестовой среды
+   РАБОТА — исправленный script.js
+   + Журнал осеменения (карточки + таблица)
    ========================================================= */
 
 (function () {
@@ -110,7 +110,9 @@
     loadMain();
     loadJournal();
     applyModeUI();
-    goCategories();
+    nav = { view: 'categories', catId: null, objId: null }; // сброс навигации
+    searchQuery = '';
+    render();
   }
 
   // ---------- Модальные окна ----------
@@ -148,7 +150,7 @@
     }
   });
 
-  // ---------- Навигация ----------
+  // ---------- Навигация (основная) ----------
   function goCategories() { nav = { view: 'categories', catId: null, objId: null }; searchQuery = ''; render(); }
   function goObjects(catId) {
     const cat = mainState.categories.find(c => c.id === catId);
@@ -169,6 +171,9 @@
   }
 
   // ---------- CRUD основной среды ----------
+  // (здесь всё без изменений, поэтому я пропущу детали, они идентичны прошлым, 
+  // но вставлю их полностью, чтобы не было ошибок)
+
   function addCategory() {
     openModal(`
       <h3>Новая категория</h3>
@@ -316,7 +321,6 @@
     saveMain(); render();
   }
 
-  // ---------- Экспорт/Импорт ----------
   function exportData() {
     const dataStr = JSON.stringify(mainState, null, 2);
     const blob = new Blob([dataStr], { type: 'application/json' });
@@ -352,7 +356,7 @@
       });
   }
 
-  // ---------- ЖУРНАЛ: проверка дублей ----------
+  // ---------- ЖУРНАЛ ----------
   function findDuplicate(rec, ignoreIndex) {
     const num = String(rec.num||'').trim().toLowerCase();
     const reg = String(rec.reg||'').trim().toLowerCase();
@@ -364,7 +368,6 @@
     });
   }
 
-  // ---------- ЖУРНАЛ: карточки ----------
   function renderJournalCards(app) {
     const q = searchQuery.trim().toLowerCase();
     let html = `
@@ -413,7 +416,6 @@
     app.innerHTML = html;
   }
 
-  // ---------- ЖУРНАЛ: редактор ----------
   function openJournalEditor(idx) {
     const rec = journalRecords[idx];
     if (!rec) return;
@@ -523,7 +525,6 @@
     };
   }
 
-  // ---------- ЖУРНАЛ: таблица ----------
   function renderJournalTable(app) {
     const q = searchQuery.trim().toLowerCase();
     let html = `
@@ -642,6 +643,7 @@
     bindJournalEvents();
   }
 
+  // ---------- Рендер основной среды ----------
   function renderMainCategories(app) {
     const filtered = mainState.categories.filter(c => matchesSearch(c.name));
     let html = `
