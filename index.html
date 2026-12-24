@@ -10,6 +10,11 @@
 </head>
 <body>
 
+<div class="splash" id="splash">
+  <img class="splash-logo" src="icon-192.png" alt="Работа">
+  <div class="splash-title">Работа</div>
+</div>
+
 <div class="test-stripe"></div>
 
 <div class="wrap" id="app"></div>
@@ -25,6 +30,11 @@
 if ('serviceWorker' in navigator) {
   navigator.serviceWorker.register('sw.js');
 }
+setTimeout(function () {
+  var s = document.getElementById('splash');
+  if (s) s.classList.add('hide');
+  setTimeout(function () { if (s) s.remove(); }, 500);
+}, 900);
 </script>
 </body>
 </html>
