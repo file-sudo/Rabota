@@ -1,5 +1,6 @@
 /* =========================================================
    РАБОТА — финальный script.js
+   + Журнал осеменения с синхронизацией через GitHub
    ========================================================= */
 
 (function () {
@@ -10,6 +11,12 @@
   const HINT_SHOWN_KEY = 'mini_todo_hint_shown';
   const MODE_KEY = 'mini_todo_mode';
   const JOURNAL_NAME_KEY = 'mini_todo_journal_name';
+  const USER_KEY = 'mini_todo_user';
+  const TOKEN_KEY = 'mini_todo_gh_token';
+
+  const GH_OWNER = 'file-sudo';
+  const GH_REPO = 'Rabota';
+  const GH_BRANCH = 'main';
 
   let mode = localStorage.getItem(MODE_KEY) === 'test' ? 'test' : 'main';
   let mainState = { categories: [], completed: [] };
@@ -17,6 +24,9 @@
   let nav = { view: 'categories', catId: null, objId: null };
   let searchQuery = '';
   let journalSearchMode = 'c2';
+  let currentUser = localStorage.getItem(USER_KEY) || '';
+  let ghToken = localStorage.getItem(TOKEN_KEY) || '';
+  let viewingOther = null;
 
   const $ = (sel, root = document) => root.querySelector(sel);
   const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
@@ -27,22 +37,24 @@
     if (str == null) return '';
     return String(str).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;');
   }
+
   function todayStr() {
     const d = new Date();
     return String(d.getDate()).padStart(2,'0') + '.' + String(d.getMonth()+1).padStart(2,'0') + '.' + d.getFullYear();
   }
-  function formatDateForInput(s) {
-    if (!s) return '';
-    const m = /^(\d{2})\.(\d{2})\.(\d{4})$/.exec(s.trim());
+
+  function formatDateForInput(ddmmyyyy) {
+    if (!ddmmyyyy) return '';
+    const m = /^(\d{2})\.(\d{2})\.(\d{4})$/.exec(ddmmyyyy.trim());
     return m ? `${m[3]}-${m[2]}-${m[1]}` : '';
   }
-  function formatDateFromInput(s) {
-    if (!s) return '';
-    const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(s);
+  function formatDateFromInput(yyyymmdd) {
+    if (!yyyymmdd) return '';
+    const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(yyyymmdd);
     return m ? `${m[3]}.${m[2]}.${m[1]}` : '';
   }
 
-  // ---------- Хранилище ----------
+  // ---------- Хранилище основной среды ----------
   function loadMain() {
     try {
       const raw = localStorage.getItem(STORAGE_MAIN);
@@ -60,6 +72,8 @@
   function saveMain() {
     try { localStorage.setItem(STORAGE_MAIN, JSON.stringify(mainState)); } catch (e) {}
   }
+
+  // ---------- Журнал: локальные данные ----------
   function createEmptyRecord(num) {
     return {
       num: String(num), reg: '', year: '', calving: '',
@@ -70,6 +84,7 @@
       dup: false
     };
   }
+
   function loadJournal() {
     try {
       const raw = localStorage.getItem(STORAGE_JOURNAL);
@@ -81,11 +96,53 @@
     journalRecords = [];
     for (let i = 1; i <= ROWS_PER_PAGE; i++) journalRecords.push(createEmptyRecord(i));
   }
+
   function saveJournal() {
     try { localStorage.setItem(STORAGE_JOURNAL, JSON.stringify(journalRecords)); } catch (e) {}
   }
+
   function getJournalName() {
     return localStorage.getItem(JOURNAL_NAME_KEY) || 'Журнал осеменения';
+  }
+
+  // ---------- GitHub API ----------
+  function ghHeaders() {
+    return {
+      'Authorization': 'Bearer ' + ghToken,
+      'Accept': 'application/vnd.github+json',
+      'Content-Type': 'application/json'
+    };
+  }
+
+  function filePath(name) {
+    return `journals/${encodeURIComponent(name)}.json`;
+  }
+
+  async function ghGetFile(name) {
+    if (!ghToken) throw new Error('Нет токена GitHub');
+    const url = `https://api.github.com/repos/${GH_OWNER}/${GH_REPO}/contents/${filePath(name)}?ref=${GH_BRANCH}`;
+    const res = await fetch(url, { headers: ghHeaders() });
+    if (res.status === 404) return { exists: false, sha: null, data: null };
+    if (!res.ok) throw new Error('GitHub: ' + res.status);
+    const meta = await res.json();
+    const content = atob(meta.content.replace(/\n/g, ''));
+    let data = null;
+    try {
+      data = JSON.parse(decodeURIComponent(escape(content)));
+    } catch (e) { data = null; }
+    return { exists: true, sha: meta.sha, data };
+  }
+
+  async function ghSaveFile(name, data) {
+    if (!ghToken) throw new Error('Нет токена GitHub');
+    const meta = await ghGetFile(name);
+    const content = btoa(unescape(encodeURIComponent(JSON.stringify(data, null, 2))));
+    const body = { message: `update ${name}`, content, branch: GH_BRANCH };
+    if (meta.exists && meta.sha) body.sha = meta.sha;
+    const url = `https://api.github.com/repos/${GH_OWNER}/${GH_REPO}/contents/${filePath(name)}`;
+    const res = await fetch(url, { method: 'PUT', headers: ghHeaders(), body: JSON.stringify(body) });
+    if (!res.ok) throw new Error('GitHub save: ' + res.status);
+    return true;
   }
 
   // ---------- Среда ----------
@@ -93,6 +150,7 @@
     document.body.classList.toggle('test-mode', mode === 'test');
     document.body.classList.toggle('journal-blue', mode === 'test');
   }
+
   function switchMode(newMode) {
     if (newMode === mode) return;
     saveMain();
@@ -103,6 +161,7 @@
     applyModeUI();
     nav = { view: 'categories', catId: null, objId: null };
     searchQuery = '';
+    viewingOther = null;
     render();
   }
 
@@ -155,12 +214,13 @@
     nav = { view: 'tasks', catId, objId }; searchQuery = ''; render();
   }
   function goCompleted() { nav = { view: 'completed', catId: null, objId: null }; searchQuery = ''; render(); }
+
   function matchesSearch(text) {
     if (!searchQuery) return true;
     return String(text || '').toLowerCase().includes(searchQuery.toLowerCase());
   }
 
-  // ---------- CRUD основной среды ----------
+  // ---------- CRUD основной ----------
   function addCategory() {
     openModal(`
       <h3>Новая категория</h3>
@@ -343,7 +403,7 @@
       });
   }
 
-  // ---------- Журнал ----------
+  // ---------- Журнал: дубли ----------
   function findDuplicate(rec, ignoreIndex) {
     const num = String(rec.num||'').trim().toLowerCase();
     const reg = String(rec.reg||'').trim().toLowerCase();
@@ -355,14 +415,64 @@
     });
   }
 
+  // ---------- Журнал: синхронизация ----------
+  async function syncJournalNow() {
+    if (!currentUser || !ghToken) {
+      alert('Введите фамилию и токен GitHub');
+      return;
+    }
+    try {
+      const meta = await ghGetFile(currentUser);
+      if (meta.exists && Array.isArray(meta.data)) {
+        journalRecords = meta.data;
+        saveJournal();
+        render();
+      } else {
+        // файла ещё нет — сохраним текущий
+        await ghSaveFile(currentUser, journalRecords);
+      }
+    } catch (e) {
+      alert('Ошибка синхронизации: ' + e.message);
+    }
+  }
+
+  async function loadOtherJournal(name) {
+    try {
+      const meta = await ghGetFile(name);
+      if (!meta.exists) { alert('Журнал пользователя «' + name + '» не найден'); return; }
+      viewingOther = { name, records: meta.data || [] };
+      nav.view = 'categories';
+      render();
+    } catch (e) {
+      alert('Ошибка: ' + e.message);
+    }
+  }
+
+  // ---------- Журнал: карточки ----------
   function renderJournalCards(app) {
+    if (!currentUser || !ghToken) {
+      renderLoginBox(app);
+      return;
+    }
     const q = searchQuery.trim().toLowerCase();
+    const list = viewingOther ? viewingOther.records : journalRecords;
+
     let html = `
       <div class="topbar">
         <button class="btn btn-icon btn-ghost" id="btnBack">←</button>
-        <div class="title">${esc(getJournalName())}</div>
-        <button class="btn btn-ghost" id="btnJournalTableView">Таблица</button>
+        <div class="title">${esc(viewingOther ? ('Журнал: ' + viewingOther.name) : getJournalName())}</div>
+        <button class="btn btn-ghost" id="btnSync">Синхр.</button>
       </div>
+    `;
+
+    if (viewingOther) {
+      html += `<div class="sync-notice">
+        <span>Вы смотрите чужой журнал (только чтение)</span>
+        <button class="btn btn-ghost" id="btnReturnOwn">Вернуться к своему</button>
+      </div>`;
+    }
+
+    html += `
       <div class="journal-search-mode">
         <button class="btn ${journalSearchMode==='c2'?'active':'btn-ghost'}" data-smode="c2">AITS+кличка</button>
         <button class="btn ${journalSearchMode==='c24'?'active':'btn-ghost'}" data-smode="c24">AITS (24)</button>
@@ -371,15 +481,18 @@
         <input type="search" id="searchInput" placeholder="Поиск..." value="${esc(searchQuery)}">
       </div>
     `;
-    const filtered = journalRecords
+
+    const filtered = list
       .map((r, idx) => ({ r, idx }))
       .filter(({ r }) => {
         if (!q) return true;
         if (journalSearchMode === 'c24') return String(r.apts||'').toLowerCase().includes(q);
         return String(r.reg||'').toLowerCase().includes(q);
       });
-    if (filtered.length === 0) html += `<div class="empty">Нет записей</div>`;
-    else {
+
+    if (filtered.length === 0) {
+      html += `<div class="empty">Нет записей</div>`;
+    } else {
       filtered.forEach(({ r, idx }) => {
         html += `
           <div class="card item-card" data-jidx="${idx}">
@@ -387,15 +500,64 @@
               <div class="item-title">${r.dup ? '<span class="dup-star">★</span>' : ''}№ ${esc(r.num)} · ${esc(r.reg) || '—'}</div>
               <div class="item-sub">Отёл: ${esc(r.calving)||'—'} · Сервис: ${esc(r.service)||'—'} дн.</div>
             </div>
-            <div class="actions"><button class="btn btn-icon btn-ghost" data-jedit="${idx}">✎</button></div>
+            <div class="actions">
+              ${viewingOther ? '' : `<button class="btn btn-icon btn-ghost" data-jedit="${idx}">✎</button>`}
+            </div>
           </div>`;
       });
     }
-    html += `<button class="fab" id="fabAdd">+</button>`;
+
+    if (!viewingOther) html += `<button class="fab" id="fabAdd">+</button>`;
     app.innerHTML = html;
   }
 
+  function renderLoginBox(app) {
+    app.innerHTML = `
+      <div class="topbar">
+        <div class="title">Вход в журнал</div>
+      </div>
+      <div class="login-box">
+        <h3>Регистрация / Вход</h3>
+        <div class="hint">
+          Введите фамилию (логин) и общий токен GitHub. При первом входе будет создан ваш личный файл журнала.
+        </div>
+        <form id="loginForm">
+          <div class="field"><label>Фамилия</label><input type="text" id="loginUser" required placeholder="Иванов" autocomplete="off"></div>
+          <div class="field"><label>Токен GitHub</label><input type="password" id="loginToken" required placeholder="ghp_..."></div>
+          <div class="modal-actions">
+            <button type="submit" class="btn btn-accent">Войти</button>
+          </div>
+        </form>
+      </div>
+    `;
+
+    const form = $('#loginForm');
+    if (form) {
+      form.onsubmit = async (e) => {
+        e.preventDefault();
+        const u = ($('#loginUser').value || '').trim();
+        const t = ($('#loginToken').value || '').trim();
+        if (!u || !t) return;
+        currentUser = u;
+        ghToken = t;
+        localStorage.setItem(USER_KEY, currentUser);
+        localStorage.setItem(TOKEN_KEY, ghToken);
+        try {
+          const meta = await ghGetFile(currentUser);
+          if (meta.exists && Array.isArray(meta.data)) {
+            journalRecords = meta.data;
+            saveJournal();
+          }
+        } catch (err) {
+          alert('Ошибка входа: ' + err.message);
+        }
+        render();
+      };
+    }
+  }
+
   function openJournalEditor(idx) {
+    if (viewingOther) return;
     const rec = journalRecords[idx];
     if (!rec) return;
     const months = ['январь','февраль','март','апрель','май','июнь','июль','август','сентябрь','октябрь','ноябрь','декабрь'];
@@ -438,7 +600,7 @@
       </div>
     `, () => {});
 
-    $('#j_save').onclick = () => {
+    $('#j_save').onclick = async () => {
       const newRec = {
         num: ($('#j_num').value||'').trim(),
         reg: ($('#j_reg').value||'').trim(),
@@ -461,7 +623,15 @@
 
       const dupIdx = findDuplicate(newRec, idx);
       if (dupIdx !== -1) showDuplicateDialog(newRec, idx, dupIdx);
-      else { journalRecords[idx] = newRec; saveJournal(); closeModal(); render(); }
+      else {
+        journalRecords[idx] = newRec;
+        saveJournal();
+        closeModal();
+        render();
+        if (ghToken && currentUser) {
+          try { await ghSaveFile(currentUser, journalRecords); } catch(e) {}
+        }
+      }
     };
   }
 
@@ -482,31 +652,48 @@
       </div>
     `, () => {});
 
-    $('#dupSave').onclick = () => {
+    $('#dupSave').onclick = async () => {
       newRec.dup = true;
       journalRecords.splice(currentIdx + 1, 0, newRec);
       saveJournal(); closeModal(); render();
+      if (ghToken && currentUser) { try { await ghSaveFile(currentUser, journalRecords); } catch(e) {} }
     };
-    $('#dupUpdate').onclick = () => {
+    $('#dupUpdate').onclick = async () => {
       if (!confirm('Все данные существующей записи будут перезаписаны. Продолжить?')) return;
       journalRecords[dupIdx] = newRec;
       saveJournal(); closeModal(); render();
+      if (ghToken && currentUser) { try { await ghSaveFile(currentUser, journalRecords); } catch(e) {} }
     };
-    $('#dupDelete').onclick = () => {
+    $('#dupDelete').onclick = async () => {
       journalRecords.splice(dupIdx, 1);
       journalRecords.splice(dupIdx, 0, newRec);
       saveJournal(); closeModal(); render();
+      if (ghToken && currentUser) { try { await ghSaveFile(currentUser, journalRecords); } catch(e) {} }
     };
   }
 
+  // ---------- Журнал: таблица ----------
   function renderJournalTable(app) {
+    if (!currentUser || !ghToken) { renderLoginBox(app); return; }
     const q = searchQuery.trim().toLowerCase();
+    const list = viewingOther ? viewingOther.records : journalRecords;
+
     let html = `
       <div class="topbar">
         <button class="btn btn-icon btn-ghost" id="btnBack">←</button>
-        <div class="title">${esc(getJournalName())}</div>
+        <div class="title">${esc(viewingOther ? ('Журнал: ' + viewingOther.name) : getJournalName())}</div>
         <button class="btn btn-ghost" id="btnJournalCardsView">Карточки</button>
       </div>
+    `;
+
+    if (viewingOther) {
+      html += `<div class="sync-notice">
+        <span>Просмотр чужого журнала (только чтение)</span>
+        <button class="btn btn-ghost" id="btnReturnOwn">К своему</button>
+      </div>`;
+    }
+
+    html += `
       <div class="journal-search-mode">
         <button class="btn ${journalSearchMode==='c2'?'active':'btn-ghost'}" data-smode="c2">AITS+кличка</button>
         <button class="btn ${journalSearchMode==='c24'?'active':'btn-ghost'}" data-smode="c24">AITS (24)</button>
@@ -544,13 +731,15 @@
           </thead>
           <tbody>
     `;
-    const filtered = journalRecords
+
+    const filtered = list
       .map((r, idx) => ({ r, idx }))
       .filter(({ r }) => {
         if (!q) return true;
         if (journalSearchMode === 'c24') return String(r.apts||'').toLowerCase().includes(q);
         return String(r.reg||'').toLowerCase().includes(q);
       });
+
     filtered.forEach(({ r }) => {
       html += `<tr>
         <td class="num">${r.dup ? '<span class="dup-star">★</span>' : ''}${esc(r.num)}</td>
@@ -570,34 +759,12 @@
         <td class="c24">${esc(r.apts)}</td>
       </tr>`;
     });
+
     html += `</tbody></table></div>`;
     app.innerHTML = html;
   }
 
-  function askRenameJournalOnce() {
-    if (localStorage.getItem(JOURNAL_NAME_KEY)) return;
-    openModal(`
-      <h3>Название журнала</h3>
-      <div style="font-size:14px;color:var(--text-dim);margin-bottom:10px;">Можно задать название один раз.</div>
-      <form>
-        <div class="field"><label>Название</label><input type="text" name="name" required value="Журнал осеменения"></div>
-        <div class="modal-actions">
-          <button type="button" class="btn btn-ghost" id="skipRename">Оставить как есть</button>
-          <button type="submit" class="btn btn-accent" data-modal-submit>Сохранить</button>
-        </div>
-      </form>`, (d) => {
-        const name = (d.name||'').trim() || 'Журнал осеменения';
-        localStorage.setItem(JOURNAL_NAME_KEY, name);
-        closeModal(); render();
-      });
-    const skipBtn = $('#skipRename');
-    if (skipBtn) skipBtn.onclick = () => {
-      localStorage.setItem(JOURNAL_NAME_KEY, 'Журнал осеменения');
-      closeModal(); render();
-    };
-  }
-
-  // ---------- Рендер ----------
+  // ---------- Общий рендер ----------
   function render() {
     const app = $('#app');
     if (mode === 'test') {
@@ -612,6 +779,7 @@
     bindJournalEvents();
   }
 
+  // ---------- Рендер основной среды ----------
   function renderMainCategories(app) {
     const filtered = mainState.categories.filter(c => matchesSearch(c.name));
     let html = `
@@ -750,11 +918,18 @@
     const btnBack = $('#btnBack');
     if (btnBack) {
       btnBack.onclick = () => {
-        if (mode === 'test') goCategories();
+        if (mode === 'test') { viewingOther = null; render(); }
         else if (nav.view === 'tasks') goObjects(nav.catId);
         else goCategories();
       };
     }
+
+    const btnSync = $('#btnSync');
+    if (btnSync) btnSync.onclick = syncJournalNow;
+
+    const btnReturnOwn = $('#btnReturnOwn');
+    if (btnReturnOwn) btnReturnOwn.onclick = () => { viewingOther = null; render(); };
+
     const btnToTable = $('#btnJournalTableView');
     if (btnToTable) btnToTable.onclick = () => { nav.view = 'journal_table'; render(); };
     const btnToCards = $('#btnJournalCardsView');
@@ -789,13 +964,13 @@
         const jEdit = t.closest('[data-jedit]');
         if (jEdit) { openJournalEditor(Number(jEdit.dataset.jedit)); return; }
         const jCard = t.closest('[data-jidx]');
-        if (jCard && !t.closest('button')) { openJournalEditor(Number(jCard.dataset.jidx)); return; }
+        if (jCard && !t.closest('button')) { if (!viewingOther) openJournalEditor(Number(jCard.dataset.jidx)); return; }
       }
     };
 
     const fabAdd = $('#fabAdd');
     if (fabAdd) {
-      fabAdd.onclick = () => {
+      fabAdd.onclick = async () => {
         if (mode === 'main') {
           if (nav.view === 'categories') addCategory();
           else if (nav.view === 'objects') addObject(nav.catId);
@@ -804,6 +979,7 @@
           const startNum = journalRecords.length + 1;
           journalRecords.push(createEmptyRecord(startNum));
           saveJournal(); render();
+          if (ghToken && currentUser) { try { await ghSaveFile(currentUser, journalRecords); } catch(e) {} }
         }
       };
     }
@@ -826,6 +1002,7 @@
     }
   }
 
+  // ---------- Меню среды ----------
   function openModeMenu() {
     openModal(`
       <div class="hint-modal">
@@ -848,10 +1025,10 @@
       const newMode = data.mode === 'test' ? 'test' : 'main';
       closeModal();
       switchMode(newMode);
-      if (newMode === 'test') askRenameJournalOnce();
     });
   }
 
+  // ---------- Подсказка ----------
   function showHintIfNeeded() {
     if (localStorage.getItem(HINT_SHOWN_KEY)) return;
     localStorage.setItem(HINT_SHOWN_KEY, '1');
@@ -868,7 +1045,7 @@
     `, () => {});
   }
 
-  // ---------- Долгое нажатие (исправлено) ----------
+  // ---------- Долгое нажатие ----------
   function setupLongPress() {
     let pressTimer = null;
     let startX = 0, startY = 0;
@@ -879,7 +1056,6 @@
       if (pressTimer) { clearTimeout(pressTimer); pressTimer = null; }
     }
     function isInteractive(target) {
-      // убраны .item-card и table — долгое нажатие теперь работает и в журнале
       return target.closest('button, a, input, textarea, select, .modal, .modal-backdrop, [role="button"], .task, .record');
     }
 
