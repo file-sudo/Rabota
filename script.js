@@ -7,11 +7,11 @@
 
   const STORAGE_MAIN = 'mini_todo_app_v1';
   const STORAGE_JOURNAL = 'mini_todo_journal_v1';
-  const HINT_SHOWN_KEY = 'mini_todo_hint_shown';
   const MODE_KEY = 'mini_todo_mode';
   const JOURNAL_NAME_KEY = 'mini_todo_journal_name';
   const USER_KEY = 'mini_todo_user';
   const TOKEN_KEY = 'mini_todo_gh_token';
+  const UPDATES_SEEN_KEY = 'mini_todo_updates_seen';
 
   const GH_OWNER = 'file-sudo';
   const GH_REPO = 'Rabota';
@@ -132,6 +132,29 @@
     return true;
   }
 
+  async function ghGetUpdatesText() {
+    try {
+      if (!ghToken) throw new Error('no token');
+      const url = `https://api.github.com/repos/${GH_OWNER}/${GH_REPO}/contents/journals/updates.txt?ref=${GH_BRANCH}`;
+      const res = await fetch(url, { headers: ghHeaders() });
+      if (!res.ok) throw new Error('GitHub: ' + res.status);
+      const meta = await res.json();
+      const content = atob(meta.content.replace(/\n/g, ''));
+      return decodeURIComponent(escape(content));
+    } catch (e) {
+      return 'Список обновлений недоступен (нужен цифровой ключ / интернет).';
+    }
+  }
+
+  async function ghAddFeedback(text) {
+    if (!ghToken) throw new Error('Нет цифрового ключа');
+    const meta = await ghGetFile('feedback');
+    let arr = [];
+    if (meta.exists && Array.isArray(meta.data)) arr = meta.data;
+    arr.push({ user: currentUser || 'неизвестно', date: todayStr(), text: String(text || '').trim() });
+    await ghSaveFile('feedback', arr);
+  }
+
   // ---------- Среда ----------
   function applyModeUI() {
     document.body.classList.toggle('test-mode', mode === 'test');
@@ -202,6 +225,55 @@
   function matchesSearch(text) {
     if (!searchQuery) return true;
     return String(text || '').toLowerCase().includes(searchQuery.toLowerCase());
+  }
+
+  // ---------- Печать ----------
+  function printHtml(title, innerHtml) {
+    const printArea = $('#printArea');
+    printArea.innerHTML = `<div class="wrap"><div class="print-title">${esc(title)}</div>${innerHtml}</div>`;
+    window.print();
+    setTimeout(() => { printArea.innerHTML = ''; }, 500);
+  }
+  function printCategory(catId) {
+    const cat = mainState.categories.find(c => c.id === catId); if (!cat) return;
+    let html = '';
+    if (cat.objects.length === 0) html += `<div class="empty">Нет объектов</div>`;
+    cat.objects.forEach(obj => {
+      html += `<div class="card"><h3>${esc(obj.name)}</h3>`;
+      if (obj.tasks.length === 0) html += `<div class="sub">Нет задач</div>`;
+      else obj.tasks.forEach(t => {
+        html += `<div class="task"><div class="body"><div class="name">${esc(t.name)}</div>`;
+        if (t.date || t.note) {
+          html += `<div class="note">`;
+          if (t.date) html += `<span class="mono">${esc(t.date)}</span>`;
+          if (t.date && t.note) html += ` · `;
+          if (t.note) html += esc(t.note);
+          html += `</div>`;
+        }
+        html += `</div></div>`;
+      });
+      html += `</div>`;
+    });
+    printHtml(`Категория: ${cat.name}`, html);
+  }
+  function printObject(catId, objId) {
+    const cat = mainState.categories.find(c => c.id === catId);
+    const obj = cat && cat.objects.find(o => o.id === objId); if (!obj) return;
+    let html = `<div class="card"><h3>${esc(cat.name)} → ${esc(obj.name)}</h3>`;
+    if (obj.tasks.length === 0) html += `<div class="sub">Нет задач</div>`;
+    else obj.tasks.forEach(t => {
+      html += `<div class="task"><div class="body"><div class="name">${esc(t.name)}</div>`;
+      if (t.date || t.note) {
+        html += `<div class="note">`;
+        if (t.date) html += `<span class="mono">${esc(t.date)}</span>`;
+        if (t.date && t.note) html += ` · `;
+        if (t.note) html += esc(t.note);
+        html += `</div>`;
+      }
+      html += `</div></div>`;
+    });
+    html += `</div>`;
+    printHtml(`${cat.name} → ${obj.name}`, html);
   }
 
   // ---------- CRUD основной ----------
@@ -405,14 +477,11 @@
       const meta = await ghGetFile(currentUser);
       if (meta.exists && Array.isArray(meta.data)) {
         journalRecords = meta.data;
-        saveJournal();
-        render();
+        saveJournal(); render();
       } else {
         await ghSaveFile(currentUser, journalRecords);
       }
-    } catch (e) {
-      alert('Ошибка синхронизации: ' + e.message);
-    }
+    } catch (e) { alert('Ошибка синхронизации: ' + e.message); }
   }
 
   async function loadOtherJournal(name) {
@@ -422,9 +491,7 @@
       viewingOther = { name, records: meta.data || [] };
       nav.view = 'categories';
       render();
-    } catch (e) {
-      alert('Ошибка: ' + e.message);
-    }
+    } catch (e) { alert('Ошибка: ' + e.message); }
   }
 
   function getFilteredJournalList() {
@@ -439,12 +506,10 @@
 
   function updateJournalListContainer() {
     const filtered = getFilteredJournalList();
-
     const cardsContainer = $('#journalCardsList');
     if (cardsContainer) {
-      if (filtered.length === 0) {
-        cardsContainer.innerHTML = `<div class="empty">Нет записей</div>`;
-      } else {
+      if (filtered.length === 0) cardsContainer.innerHTML = `<div class="empty">Нет записей</div>`;
+      else {
         cardsContainer.innerHTML = filtered.map(({ r, idx }) => `
           <div class="card item-card" data-jidx="${idx}">
             <div class="item-body">
@@ -458,7 +523,6 @@
       }
       return;
     }
-
     const tableBody = $('#journalTableBody');
     if (tableBody) {
       tableBody.innerHTML = filtered.map(({ r }) => `<tr>
@@ -484,24 +548,20 @@
   // ---------- Журнал: карточки ----------
   function renderJournalCards(app) {
     if (!currentUser || !ghToken) { renderLoginBox(app); return; }
-
     let html = `
-      <div class="topbar">
-        <button class="btn btn-icon btn-ghost" id="btnBack">←</button>
-        <button class="btn btn-icon btn-ghost" id="btnOtherJournal" title="Чужой журнал">👥</button>
+      <div class="topbar" id="swipeBar">
         <div class="title">${esc(viewingOther ? ('Журнал: ' + viewingOther.name) : getJournalName())}</div>
-        <button class="btn btn-ghost" id="btnSync">Синхр.</button>
-        <button class="btn btn-ghost" id="btnJournalTableView">Таблица</button>
+        <button class="btn btn-icon btn-ghost" id="btnOtherJournal" title="Чужой журнал">👥</button>
+        <button class="btn btn-icon btn-ghost" id="btnSync" title="Синхронизировать">🔄</button>
+        <button class="btn btn-icon btn-ghost" id="btnJournalTableView" title="Таблица">▦</button>
       </div>
     `;
-
     if (viewingOther) {
       html += `<div class="sync-notice">
         <span>Вы смотрите чужой журнал (только чтение)</span>
         <button class="btn btn-ghost" id="btnReturnOwn">Вернуться к своему</button>
       </div>`;
     }
-
     html += `
       <div class="journal-search-mode">
         <button class="btn ${journalSearchMode==='c2'?'active':'btn-ghost'}" data-smode="c2">AITS+кличка</button>
@@ -512,27 +572,21 @@
       </div>
       <div id="journalCardsList"></div>
     `;
-
     if (!viewingOther) html += `<button class="fab" id="fabAdd">+</button>`;
     app.innerHTML = html;
-
     updateJournalListContainer();
   }
 
   function renderLoginBox(app) {
     app.innerHTML = `
-      <div class="topbar"><div class="title">Вход в журнал</div></div>
+      <div class="topbar" id="swipeBar"><div class="title">Вход в журнал</div></div>
       <div class="login-box">
         <h3>Регистрация / Вход</h3>
-        <div class="hint">
-          Введите фамилию (логин) и цифровой ключ. При первом входе будет создан ваш личный файл журнала.
-        </div>
+        <div class="hint">Введите фамилию (логин) и цифровой ключ.</div>
         <form id="loginForm">
           <div class="field"><label>Фамилия</label><input type="text" id="loginUser" required placeholder="Иванов" autocomplete="off"></div>
           <div class="field"><label>Цифровой ключ</label><input type="text" id="loginToken" required placeholder="ghp_..." inputmode="text" autocomplete="off" autocapitalize="off" spellcheck="false"></div>
-          <div class="modal-actions">
-            <button type="submit" class="btn btn-accent">Войти</button>
-          </div>
+          <div class="modal-actions"><button type="submit" class="btn btn-accent">Войти</button></div>
         </form>
       </div>
     `;
@@ -549,12 +603,9 @@
         try {
           const meta = await ghGetFile(currentUser);
           if (meta.exists && Array.isArray(meta.data)) {
-            journalRecords = meta.data;
-            saveJournal();
+            journalRecords = meta.data; saveJournal();
           }
-        } catch (err) {
-          alert('Ошибка входа: ' + err.message);
-        }
+        } catch (err) { alert('Ошибка входа: ' + err.message); }
         render();
       };
     }
@@ -568,7 +619,6 @@
       const key = MONTHS[i];
       return `<div class="field"><label>${name}</label><input data-m="${key}" value="${esc(rec.m && rec.m[key])}"></div>`;
     }).join('');
-
     openModal(`
       <h3>Запись № ${esc(rec.num)}</h3>
       <div style="border:1px solid var(--border);border-radius:12px;padding:10px 12px;margin-bottom:12px;">
@@ -674,23 +724,19 @@
   // ---------- Журнал: таблица ----------
   function renderJournalTable(app) {
     if (!currentUser || !ghToken) { renderLoginBox(app); return; }
-
     let html = `
-      <div class="topbar">
-        <button class="btn btn-icon btn-ghost" id="btnBack">←</button>
-        <button class="btn btn-icon btn-ghost" id="btnOtherJournal" title="Чужой журнал">👥</button>
+      <div class="topbar" id="swipeBar">
         <div class="title">${esc(viewingOther ? ('Журнал: ' + viewingOther.name) : getJournalName())}</div>
-        <button class="btn btn-ghost" id="btnJournalCardsView">Карточки</button>
+        <button class="btn btn-icon btn-ghost" id="btnOtherJournal" title="Чужой журнал">👥</button>
+        <button class="btn btn-icon btn-ghost" id="btnJournalCardsView" title="Карточки">☰</button>
       </div>
     `;
-
     if (viewingOther) {
       html += `<div class="sync-notice">
         <span>Просмотр чужого журнала (только чтение)</span>
         <button class="btn btn-ghost" id="btnReturnOwn">К своему</button>
       </div>`;
     }
-
     html += `
       <div class="journal-search-mode">
         <button class="btn ${journalSearchMode==='c2'?'active':'btn-ghost'}" data-smode="c2">AITS+кличка</button>
@@ -731,7 +777,6 @@
         </table>
       </div>
     `;
-
     app.innerHTML = html;
     updateJournalListContainer();
   }
@@ -748,15 +793,16 @@
       else if (nav.view === 'tasks') renderMainTasks(app);
       else if (nav.view === 'completed') renderMainCompleted(app);
     }
-    bindJournalEvents();
+    bindEvents();
   }
 
   // ---------- Основная среда ----------
   function renderMainCategories(app) {
     const filtered = mainState.categories.filter(c => matchesSearch(c.name));
     let html = `
-      <div class="topbar">
+      <div class="topbar" id="swipeBar">
         <div class="title">Мои категории</div>
+        <button class="btn btn-icon btn-ghost" id="btnUpdates" title="Обновления и баги">ℹ️</button>
         <button class="btn btn-ghost" id="btnExport">⇩</button>
         <button class="btn btn-ghost" id="btnImport">⇧</button>
         <button class="btn btn-ghost" id="btnCompleted">✓</button>
@@ -790,6 +836,7 @@
       <div class="topbar">
         <button class="btn btn-icon btn-ghost" id="btnBack">←</button>
         <div class="title">${esc(cat.name)}</div>
+        <button class="btn btn-icon btn-ghost" id="btnPrintCat" title="Печать">🖨</button>
       </div>
       <div class="search-wrap"><input type="search" id="searchInput" placeholder="Поиск объектов..." value="${esc(searchQuery)}"></div>
     `;
@@ -819,6 +866,7 @@
       <div class="topbar">
         <button class="btn btn-icon btn-ghost" id="btnBack">←</button>
         <div class="title">${esc(obj.name)}</div>
+        <button class="btn btn-icon btn-ghost" id="btnPrintObj" title="Печать">🖨</button>
       </div>
       <div class="search-wrap"><input type="search" id="searchInput" placeholder="Поиск задач..." value="${esc(searchQuery)}"></div>
     `;
@@ -875,8 +923,90 @@
     app.innerHTML = html;
   }
 
+  // ---------- Обновления и баги ----------
+  async function openUpdatesModal() {
+    const text = await ghGetUpdatesText();
+    openModal(`
+      <h3>Обновления</h3>
+      <div style="white-space:pre-wrap;font-size:14px;line-height:1.5;max-height:50vh;overflow:auto;margin-bottom:14px;">${esc(text)}</div>
+      <div class="modal-actions"><button type="button" class="btn btn-accent" data-modal-cancel>Закрыть</button></div>
+    `, () => {});
+    localStorage.setItem(UPDATES_SEEN_KEY, text.slice(0, 200));
+  }
+
+  function openBugModal() {
+    openModal(`
+      <h3>Сообщение о баге / комментарий</h3>
+      <form>
+        <div class="field"><label>Опишите проблему</label><textarea name="text" required placeholder="Что случилось?"></textarea></div>
+        <div class="modal-actions">
+          <button type="button" class="btn btn-ghost" data-modal-cancel>Отмена</button>
+          <button type="submit" class="btn btn-accent" data-modal-submit>Отправить</button>
+        </div>
+      </form>
+    `, async (d) => {
+      const text = (d.text || '').trim();
+      if (!text) return;
+      try {
+        await ghAddFeedback(text);
+        closeModal();
+        openModal(`<h3>Спасибо!</h3><div style="font-size:14px;margin-bottom:14px;">Сообщение отправлено.</div><div class="modal-actions"><button type="button" class="btn btn-accent" data-modal-cancel>ОК</button></div>`, () => {});
+      } catch (e) {
+        alert('Не удалось отправить: ' + e.message);
+      }
+    });
+  }
+
+  function openInfoMenu() {
+    openModal(`
+      <h3>Информация</h3>
+      <div class="modal-actions" style="flex-direction:column;">
+        <button type="button" class="btn btn-accent" id="btnShowUpdates">Обновления</button>
+        <button type="button" class="btn btn-ghost" id="btnReportBug">Сообщить о баге</button>
+        <button type="button" class="btn btn-ghost" data-modal-cancel>Закрыть</button>
+      </div>
+    `, () => {});
+    $('#btnShowUpdates').onclick = () => { closeModal(); openUpdatesModal(); };
+    $('#btnReportBug').onclick = () => { closeModal(); openBugModal(); };
+  }
+
+  // ---------- Свайпы ----------
+  function setupSwipes() {
+    let touchStartX = 0, touchStartY = 0, touchTarget = null;
+
+    document.addEventListener('touchstart', (e) => {
+      if (e.touches.length !== 1) return;
+      touchStartX = e.touches[0].clientX;
+      touchStartY = e.touches[0].clientY;
+      touchTarget = e.target;
+    }, { passive: true });
+
+    document.addEventListener('touchend', (e) => {
+      if (!touchTarget || e.changedTouches.length !== 1) return;
+      const dx = e.changedTouches[0].clientX - touchStartX;
+      const dy = e.changedTouches[0].clientY - touchStartY;
+      if (Math.abs(dx) < 60 || Math.abs(dy) > 60) { touchTarget = null; return; }
+
+      // Свайп по верхней панели — смена среды
+      if (touchTarget.closest('#swipeBar')) {
+        if (dx < 0 && mode === 'main') switchMode('test');
+        else if (dx > 0 && mode === 'test') switchMode('main');
+        touchTarget = null;
+        return;
+      }
+
+      // Внутри основной среды (середина/низ) — шаг назад
+      if (mode === 'main') {
+        if (nav.view === 'tasks') { goObjects(nav.catId); return; }
+        if (nav.view === 'objects') { goCategories(); return; }
+        if (nav.view === 'completed') { goCategories(); return; }
+      }
+      touchTarget = null;
+    }, { passive: true });
+  }
+
   // ---------- События ----------
-  function bindJournalEvents() {
+  function bindEvents() {
     const app = $('#app');
     if (!app) return;
 
@@ -887,9 +1017,8 @@
     const btnBack = $('#btnBack');
     if (btnBack) {
       btnBack.onclick = () => {
-        if (mode === 'test') { viewingOther = null; render(); }
-        else if (nav.view === 'tasks') goObjects(nav.catId);
-        else goCategories();
+        if (nav.view === 'tasks') goObjects(nav.catId);
+        else if (nav.view === 'objects' || nav.view === 'completed') goCategories();
       };
     }
 
@@ -910,8 +1039,7 @@
             <button type="submit" class="btn btn-accent" data-modal-submit>Открыть</button>
           </div>
         </form>`, async (d) => {
-          const name = (d.name || '').trim();
-          if (!name) return;
+          const name = (d.name || '').trim(); if (!name) return;
           closeModal();
           await loadOtherJournal(name);
         });
@@ -921,6 +1049,21 @@
     if (btnToTable) btnToTable.onclick = () => { nav.view = 'journal_table'; render(); };
     const btnToCards = $('#btnJournalCardsView');
     if (btnToCards) btnToCards.onclick = () => { nav.view = 'categories'; render(); };
+
+    const btnUpdates = $('#btnUpdates');
+    if (btnUpdates) btnUpdates.onclick = openInfoMenu;
+
+    const btnPrintCat = $('#btnPrintCat');
+    if (btnPrintCat) btnPrintCat.onclick = () => printCategory(nav.catId);
+    const btnPrintObj = $('#btnPrintObj');
+    if (btnPrintObj) btnPrintObj.onclick = () => printObject(nav.catId, nav.objId);
+
+    const btnExport = $('#btnExport');
+    if (btnExport) btnExport.onclick = exportData;
+    const btnImport = $('#btnImport');
+    if (btnImport) btnImport.onclick = importData;
+    const btnCompleted = $('#btnCompleted');
+    if (btnCompleted) btnCompleted.onclick = goCompleted;
 
     app.onclick = (e) => {
       const t = e.target;
@@ -971,13 +1114,6 @@
       };
     }
 
-    const btnExport = $('#btnExport');
-    if (btnExport) btnExport.onclick = exportData;
-    const btnImport = $('#btnImport');
-    if (btnImport) btnImport.onclick = importData;
-    const btnCompleted = $('#btnCompleted');
-    if (btnCompleted) btnCompleted.onclick = goCompleted;
-
     const searchInput = $('#searchInput');
     if (searchInput) {
       searchInput.addEventListener('input', (e) => {
@@ -993,85 +1129,37 @@
     }
   }
 
-  // ---------- Меню среды ----------
-  function openModeMenu() {
-    openModal(`
-      <div class="hint-modal">
-        <h3>Выбор среды</h3>
-        <form>
-          <div class="field">
-            <label>Среда</label>
-            <select name="mode">
-              <option value="main" ${mode === 'main' ? 'selected' : ''}>Основная среда</option>
-              <option value="test" ${mode === 'test' ? 'selected' : ''}>${esc(getJournalName())}</option>
-            </select>
-          </div>
-          <div class="modal-actions">
-            <button type="button" class="btn btn-ghost" data-modal-cancel>Отмена</button>
-            <button type="submit" class="btn btn-accent" data-modal-submit>Переключить</button>
-          </div>
-        </form>
-      </div>
-    `, (data) => {
-      const newMode = data.mode === 'test' ? 'test' : 'main';
-      closeModal();
-      switchMode(newMode);
-    });
-  }
-
-  function showHintIfNeeded() {
-    if (localStorage.getItem(HINT_SHOWN_KEY)) return;
-    localStorage.setItem(HINT_SHOWN_KEY, '1');
-    openModal(`
-      <div class="hint-modal">
-        <h3>Добро пожаловать!</h3>
-        <div class="hint-text">
-          Чтобы переключить среду (основная / журнал), <strong>долго нажмите на пустое место</strong> (около 0,6 сек).
+  // ---------- Уведомление о новой версии ----------
+  async function checkUpdatesOnStart() {
+    const text = await ghGetUpdatesText();
+    const seen = localStorage.getItem(UPDATES_SEEN_KEY);
+    const sig = text.slice(0, 200);
+    if (seen !== sig) {
+      openModal(`
+        <h3>Появились обновления!</h3>
+        <div style="font-size:14px;line-height:1.5;margin-bottom:14px;">
+          В приложении появились новые функции и исправления.<br><br>
+          Также теперь можно отправлять <strong>сообщения о багах</strong> (иконка ℹ️ вверху).
         </div>
-        <div class="modal-actions">
-          <button type="button" class="btn btn-accent" data-modal-cancel>Понятно</button>
+        <div class="modal-actions" style="flex-direction:column;">
+          <button type="button" class="btn btn-accent" id="btnGoUpdates">Посмотреть обновления</button>
+          <button type="button" class="btn btn-ghost" data-modal-cancel>Позже</button>
         </div>
-      </div>
-    `, () => {});
-  }
-
-  function setupLongPress() {
-    let pressTimer = null;
-    let startX = 0, startY = 0;
-    const MOVE_TOLERANCE = 10;
-    const DELAY = 600;
-
-    function clearTimer() {
-      if (pressTimer) { clearTimeout(pressTimer); pressTimer = null; }
+      `, () => {});
+      $('#btnGoUpdates').onclick = () => {
+        localStorage.setItem(UPDATES_SEEN_KEY, sig);
+        closeModal();
+        openUpdatesModal();
+      };
     }
-    function isInteractive(target) {
-      return target.closest('button, a, input, textarea, select, .modal, .modal-backdrop, [role="button"], .task, .record');
-    }
-
-    document.addEventListener('pointerdown', (e) => {
-      if (isInteractive(e.target)) return;
-      startX = e.clientX; startY = e.clientY;
-      clearTimer();
-      pressTimer = setTimeout(() => {
-        pressTimer = null;
-        openModeMenu();
-      }, DELAY);
-    });
-    document.addEventListener('pointermove', (e) => {
-      if (!pressTimer) return;
-      if (Math.abs(e.clientX - startX) > MOVE_TOLERANCE || Math.abs(e.clientY - startY) > MOVE_TOLERANCE) clearTimer();
-    });
-    document.addEventListener('pointerup', clearTimer);
-    document.addEventListener('pointercancel', clearTimer);
-    document.addEventListener('pointerleave', clearTimer);
   }
 
   // ---------- Старт ----------
   loadMain();
   loadJournal();
   applyModeUI();
-  setupLongPress();
+  setupSwipes();
   render();
-  setTimeout(showHintIfNeeded, 500);
+  setTimeout(checkUpdatesOnStart, 600);
 
 })();
