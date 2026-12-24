@@ -281,3 +281,65 @@ body.test-mode.journal-blue { --stripe: #4f8cff; }
   .print-title { display: block !important; font-size: 20pt; font-weight: 700; margin-bottom: 10pt; }
 }
 .print-title { display: none; }
+
+/* ---------- Плашка входа в журнал ---------- */
+.login-box {
+  background: var(--card);
+  border-radius: var(--radius);
+  padding: 16px;
+  margin-bottom: 12px;
+  box-shadow: var(--shadow);
+}
+.login-box h3 {
+  margin: 0 0 10px;
+  font-size: 18px;
+}
+.login-box .hint {
+  font-size: 13px;
+  color: var(--text-dim);
+  margin-bottom: 12px;
+  line-height: 1.4;
+}
+
+/* ---------- Кнопка синхронизации ---------- */
+.sync-btn {
+  background: var(--accent);
+  color: #fff;
+  border: 0;
+  border-radius: 10px;
+  padding: 9px 12px;
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+/* ---------- Плашка уведомления об изменениях ---------- */
+.sync-notice {
+  background: rgba(79, 140, 255, 0.15);
+  border: 1px solid rgba(79, 140, 255, 0.4);
+  border-radius: 12px;
+  padding: 10px 12px;
+  margin-bottom: 10px;
+  font-size: 14px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.sync-notice .btn { padding: 6px 10px; min-height: 32px; font-size: 13px; }
+
+/* ---------- Выбор пользователя для просмотра ---------- */
+.user-select {
+  display: flex;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+.user-select select {
+  flex: 1;
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 9px 10px;
+  color: var(--text);
+  font: inherit;
+}
