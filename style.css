@@ -343,3 +343,6 @@ body.test-mode.journal-blue { --stripe: #4f8cff; }
   color: var(--text);
   font: inherit;
 }
+/* Запрет выделения текста (кроме полей ввода) */
+body { -webkit-user-select: none; user-select: none; }
+input, textarea, [contenteditable="true"] { -webkit-user-select: text; user-select: text; }
