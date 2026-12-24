@@ -1,48 +1,41 @@
 /* =========================================================
-   МИНИ-ПРИЛОЖЕНИЕ: КАТЕГОРИИ → ОБЪЕКТЫ → ЗАДАЧИ
-   + Тестовая среда (Категория → Записи: номер, дата, комментарий)
-   + Переключение сред долгим нажатием на пустое место
-   + Подсказка при первом запуске
+   РАБОТА — часть 1 (основное + журнал: данные и утилиты)
    ========================================================= */
 
 (function () {
   'use strict';
 
   const STORAGE_MAIN = 'mini_todo_app_v1';
-  const STORAGE_TEST = 'mini_todo_app_test_v1';
+  const STORAGE_JOURNAL = 'mini_todo_journal_v1';
   const HINT_SHOWN_KEY = 'mini_todo_hint_shown';
   const MODE_KEY = 'mini_todo_mode';
+  const JOURNAL_NAME_KEY = 'mini_todo_journal_name';
 
   let mode = localStorage.getItem(MODE_KEY) === 'test' ? 'test' : 'main';
 
-  let state = {
-    categories: [],
-    completed: []
-  };
+  // Основная среда
+  let mainState = { categories: [], completed: [] };
+  // Журнал
+  let journalRecords = [];
 
+  // Навигация
   let nav = { view: 'categories', catId: null, objId: null };
   let searchQuery = '';
+  let journalSearchMode = 'c2'; // 'c2' — графа 2 (AITS+кличка), 'c24' — графа 24
 
-  // ---------- Утилиты ----------
   const $ = (sel, root = document) => root.querySelector(sel);
   const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+  const MONTHS = ['jan','feb','mar','apr','may','jun','jul','aug','sep','oct','nov','dec'];
+  const ROWS_PER_PAGE = 17;
 
   function esc(str) {
     if (str == null) return '';
-    return String(str)
-      .replace(/&/g, '&amp;')
-      .replace(/</g, '&lt;')
-      .replace(/>/g, '&gt;')
-      .replace(/"/g, '&quot;')
-      .replace(/'/g, '&#39;');
+    return String(str).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;');
   }
 
   function todayStr() {
     const d = new Date();
-    const dd = String(d.getDate()).padStart(2, '0');
-    const mm = String(d.getMonth() + 1).padStart(2, '0');
-    const yyyy = d.getFullYear();
-    return `${dd}.${mm}.${yyyy}`;
+    return String(d.getDate()).padStart(2,'0') + '.' + String(d.getMonth()+1).padStart(2,'0') + '.' + d.getFullYear();
   }
 
   function formatDateForInput(ddmmyyyy) {
@@ -50,953 +43,791 @@
     const m = /^(\d{2})\.(\d{2})\.(\d{4})$/.exec(ddmmyyyy.trim());
     return m ? `${m[3]}-${m[2]}-${m[1]}` : '';
   }
-
   function formatDateFromInput(yyyymmdd) {
     if (!yyyymmdd) return '';
     const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(yyyymmdd);
     return m ? `${m[3]}.${m[2]}.${m[1]}` : '';
   }
 
-  // ---------- Хранилище ----------
-  function storageKey() {
-    return mode === 'test' ? STORAGE_TEST : STORAGE_MAIN;
-  }
-
-  function load() {
+  // ---------- Хранилище: основная среда ----------
+  function loadMain() {
     try {
-      const raw = localStorage.getItem(storageKey());
+      const raw = localStorage.getItem(STORAGE_MAIN);
       if (raw) {
-        const parsed = JSON.parse(raw);
-        if (parsed && Array.isArray(parsed.categories)) {
-          state.categories = parsed.categories;
-          state.completed = Array.isArray(parsed.completed) ? parsed.completed : [];
+        const p = JSON.parse(raw);
+        if (p && Array.isArray(p.categories)) {
+          mainState.categories = p.categories;
+          mainState.completed = Array.isArray(p.completed) ? p.completed : [];
           return;
         }
       }
-    } catch (e) {
-      console.warn('Ошибка загрузки:', e);
-    }
-    state = { categories: [], completed: [] };
+    } catch (e) {}
+    mainState = { categories: [], completed: [] };
+  }
+  function saveMain() {
+    try { localStorage.setItem(STORAGE_MAIN, JSON.stringify(mainState)); } catch (e) {}
   }
 
-  function save() {
+  // ---------- Хранилище: журнал ----------
+  function createEmptyRecord(num) {
+    return {
+      num: String(num), reg: '', year: '', calving: '',
+      lastCount: '', lastDate: '', lastBull: '',
+      planMain: '', planSub: '',
+      m: { jan:'', feb:'', mar:'', apr:'', may:'', jun:'', jul:'', aug:'', sep:'', oct:'', nov:'', dec:'' },
+      service: '', expect: '', fact: '', ease: '', apts: '',
+      dup: false
+    };
+  }
+
+  function loadJournal() {
     try {
-      localStorage.setItem(storageKey(), JSON.stringify(state));
-    } catch (e) {
-      alert('Не удалось сохранить данные: ' + e.message);
-    }
+      const raw = localStorage.getItem(STORAGE_JOURNAL);
+      if (raw) {
+        const arr = JSON.parse(raw);
+        if (Array.isArray(arr) && arr.length) { journalRecords = arr; return; }
+      }
+    } catch (e) {}
+    journalRecords = [];
+    for (let i = 1; i <= ROWS_PER_PAGE; i++) journalRecords.push(createEmptyRecord(i));
+  }
+  function saveJournal() {
+    try { localStorage.setItem(STORAGE_JOURNAL, JSON.stringify(journalRecords)); } catch (e) {}
+  }
+
+  function getJournalName() {
+    return localStorage.getItem(JOURNAL_NAME_KEY) || 'Журнал осеменения';
   }
 
   // ---------- Среда ----------
   function applyModeUI() {
     document.body.classList.toggle('test-mode', mode === 'test');
+    document.body.classList.toggle('journal-blue', mode === 'test');
   }
 
   function switchMode(newMode) {
     if (newMode === mode) return;
-    save();
+    saveMain();
     mode = newMode;
     localStorage.setItem(MODE_KEY, mode);
-    load();
+    loadMain();
+    loadJournal();
     applyModeUI();
     goCategories();
   }
 
-  function openModeMenu() {
-    openModal(`
-      <div class="hint-modal">
-        <h3>Выбор среды</h3>
-        <form>
-          <div class="field">
-            <label>Среда</label>
-            <select name="mode">
-              <option value="main" ${mode === 'main' ? 'selected' : ''}>Основная среда</option>
-              <option value="test" ${mode === 'test' ? 'selected' : ''}>Тестовая среда</option>
-            </select>
-          </div>
-          <div class="modal-actions">
-            <button type="button" class="btn btn-ghost" data-modal-cancel>Отмена</button>
-            <button type="submit" class="btn btn-accent" data-modal-submit>Переключить</button>
-          </div>
-        </form>
-      </div>
-    `, (data) => {
-      const newMode = data.mode === 'test' ? 'test' : 'main';
-      closeModal();
-      switchMode(newMode);
-    });
-  }
-
-  // ---------- Подсказка при первом запуске ----------
-  function showHintIfNeeded() {
-    if (localStorage.getItem(HINT_SHOWN_KEY)) return;
-    localStorage.setItem(HINT_SHOWN_KEY, '1');
-    openModal(`
-      <div class="hint-modal">
-        <h3>Добро пожаловать!</h3>
-        <div class="hint-text">
-          Чтобы переключить среду (основная / тестовая), <strong>долго нажмите на пустое место</strong> на экране (около 0,6 сек).
-          <br><br>
-          В тестовой среде сверху появится <strong>красная полоска</strong>, и данные там хранятся отдельно.
-        </div>
-        <div class="modal-actions">
-          <button type="button" class="btn btn-accent" data-modal-cancel>Понятно</button>
-        </div>
-      </div>
-    `, () => {});
-  }
-
-  // ---------- Навигация ----------
-  function goCategories() {
-    nav = { view: 'categories', catId: null, objId: null };
-    searchQuery = '';
-    render();
-  }
-  function goObjects(catId) {
-    const cat = state.categories.find(c => c.id === catId);
-    if (!cat) { goCategories(); return; }
-    nav = { view: 'objects', catId, objId: null };
-    searchQuery = '';
-    render();
-  }
-  function goTasks(catId, objId) {
-    const cat = state.categories.find(c => c.id === catId);
-    const obj = cat && cat.objects.find(o => o.id === objId);
-    if (!obj) { goObjects(catId); return; }
-    nav = { view: 'tasks', catId, objId };
-    searchQuery = '';
-    render();
-  }
-  function goCompleted() {
-    nav = { view: 'completed', catId: null, objId: null };
-    searchQuery = '';
-    render();
-  }
-
   // ---------- Модальные окна ----------
   let modalSubmitHandler = null;
-
   function openModal(html, onSubmit) {
     const backdrop = $('#modalBackdrop');
     const content = $('#modalContent');
     content.innerHTML = html;
     backdrop.style.display = 'flex';
     modalSubmitHandler = onSubmit;
-    const firstInput = content.querySelector('input, textarea, select');
-    if (firstInput) setTimeout(() => firstInput.focus(), 50);
+    const first = content.querySelector('input, textarea, select');
+    if (first) setTimeout(() => first.focus(), 50);
   }
-
   function closeModal() {
     $('#modalBackdrop').style.display = 'none';
     $('#modalContent').innerHTML = '';
     modalSubmitHandler = null;
   }
-
   $('#modalBackdrop').addEventListener('click', (e) => {
     if (e.target.id === 'modalBackdrop') closeModal();
   });
-
   document.addEventListener('click', (e) => {
     const cancelBtn = e.target.closest('[data-modal-cancel]');
-    if (cancelBtn) {
-      e.preventDefault();
-      closeModal();
-      return;
-    }
+    if (cancelBtn) { e.preventDefault(); closeModal(); return; }
     const submitBtn = e.target.closest('[data-modal-submit]');
     if (submitBtn) {
       e.preventDefault();
       const form = submitBtn.closest('form') || $('#modalContent form');
       if (form && modalSubmitHandler) {
-        const formData = new FormData(form);
+        const fd = new FormData(form);
         const obj = {};
-        for (const [k, v] of formData.entries()) obj[k] = v;
+        for (const [k, v] of fd.entries()) obj[k] = v;
         modalSubmitHandler(obj);
       }
     }
   });
 
-  // ---------- CRUD: Категории ----------
-  function addCategory() {
-    openModal(`
-      <h3>Новая категория</h3>
-      <form>
-        <div class="field">
-          <label>Название</label>
-          <input type="text" name="name" required placeholder="Например: Дом" autocomplete="off">
-        </div>
-        <div class="modal-actions">
-          <button type="button" class="btn btn-ghost" data-modal-cancel>Отмена</button>
-          <button type="submit" class="btn btn-accent" data-modal-submit>Добавить</button>
-        </div>
-      </form>
-    `, (data) => {
-      const name = (data.name || '').trim();
-      if (!name) return;
-      state.categories.push({ id: uid(), name, objects: [] });
-      save(); closeModal(); render();
+  // ---------- Навигация (основная среда) ----------
+  function goCategories() { nav = { view: 'categories', catId: null, objId: null }; searchQuery = ''; render(); }
+  function goObjects(catId) {
+    const cat = mainState.categories.find(c => c.id === catId);
+    if (!cat) { goCategories(); return; }
+    nav = { view: 'objects', catId, objId: null }; searchQuery = ''; render();
+  }
+  function goTasks(catId, objId) {
+    const cat = mainState.categories.find(c => c.id === catId);
+    const obj = cat && cat.objects.find(o => o.id === objId);
+    if (!obj) { goObjects(catId); return; }
+    nav = { view: 'tasks', catId, objId }; searchQuery = ''; render();
+  }
+  function goCompleted() { nav = { view: 'completed', catId: null, objId: null }; searchQuery = ''; render(); }
+
+  // =======================================================
+// ЧАСТЬ 2: CRUD основной среды + журнал
+// =======================================================
+
+// ---------- Поиск ----------
+function matchesSearch(text) {
+  if (!searchQuery) return true;
+  return String(text || '').toLowerCase().includes(searchQuery.toLowerCase());
+}
+
+// ---------- CRUD основной среды (как было) ----------
+function addCategory() {
+  openModal(`
+    <h3>Новая категория</h3>
+    <form>
+      <div class="field"><label>Название</label><input type="text" name="name" required placeholder="Например: Дом" autocomplete="off"></div>
+      <div class="modal-actions">
+        <button type="button" class="btn btn-ghost" data-modal-cancel>Отмена</button>
+        <button type="submit" class="btn btn-accent" data-modal-submit>Добавить</button>
+      </div>
+    </form>`, (d) => {
+      const name = (d.name||'').trim(); if(!name) return;
+      mainState.categories.push({ id: uid(), name, objects: [] });
+      saveMain(); closeModal(); render();
     });
-  }
-
-  function editCategory(catId) {
-    const cat = state.categories.find(c => c.id === catId);
-    if (!cat) return;
-    openModal(`
-      <h3>Редактировать категорию</h3>
-      <form>
-        <div class="field">
-          <label>Название</label>
-          <input type="text" name="name" required value="${esc(cat.name)}" autocomplete="off">
-        </div>
-        <div class="modal-actions">
-          <button type="button" class="btn btn-ghost" data-modal-cancel>Отмена</button>
-          <button type="submit" class="btn btn-accent" data-modal-submit>Сохранить</button>
-        </div>
-      </form>
-    `, (data) => {
-      const name = (data.name || '').trim();
-      if (!name) return;
-      cat.name = name; save(); closeModal(); render();
+}
+function editCategory(catId) {
+  const cat = mainState.categories.find(c => c.id === catId); if(!cat) return;
+  openModal(`
+    <h3>Редактировать категорию</h3>
+    <form>
+      <div class="field"><label>Название</label><input type="text" name="name" required value="${esc(cat.name)}"></div>
+      <div class="modal-actions">
+        <button type="button" class="btn btn-ghost" data-modal-cancel>Отмена</button>
+        <button type="submit" class="btn btn-accent" data-modal-submit>Сохранить</button>
+      </div>
+    </form>`, (d) => {
+      const name = (d.name||'').trim(); if(!name) return;
+      cat.name = name; saveMain(); closeModal(); render();
     });
-  }
+}
+function deleteCategory(catId) {
+  const cat = mainState.categories.find(c => c.id === catId); if(!cat) return;
+  if (!confirm(`Удалить категорию «${cat.name}»?`)) return;
+  mainState.categories = mainState.categories.filter(c => c.id !== catId);
+  saveMain(); render();
+}
 
-  function deleteCategory(catId) {
-    const cat = state.categories.find(c => c.id === catId);
-    if (!cat) return;
-    if (!confirm(`Удалить категорию «${cat.name}»?`)) return;
-    state.categories = state.categories.filter(c => c.id !== catId);
-    save(); render();
-  }
-
-  // ---------- CRUD: Объекты ----------
-  function addObject(catId) {
-    openModal(`
-      <h3>Новый объект</h3>
-      <form>
-        <div class="field">
-          <label>Название</label>
-          <input type="text" name="name" required placeholder="Например: Кухня" autocomplete="off">
-        </div>
-        <div class="modal-actions">
-          <button type="button" class="btn btn-ghost" data-modal-cancel>Отмена</button>
-          <button type="submit" class="btn btn-accent" data-modal-submit>Добавить</button>
-        </div>
-      </form>
-    `, (data) => {
-      const name = (data.name || '').trim();
-      if (!name) return;
-      const cat = state.categories.find(c => c.id === catId);
-      if (!cat) return;
+function addObject(catId) {
+  openModal(`
+    <h3>Новый объект</h3>
+    <form>
+      <div class="field"><label>Название</label><input type="text" name="name" required placeholder="Например: Кухня"></div>
+      <div class="modal-actions">
+        <button type="button" class="btn btn-ghost" data-modal-cancel>Отмена</button>
+        <button type="submit" class="btn btn-accent" data-modal-submit>Добавить</button>
+      </div>
+    </form>`, (d) => {
+      const name = (d.name||'').trim(); if(!name) return;
+      const cat = mainState.categories.find(c => c.id === catId); if(!cat) return;
       cat.objects.push({ id: uid(), name, tasks: [] });
-      save(); closeModal(); render();
+      saveMain(); closeModal(); render();
     });
-  }
-
-  function editObject(catId, objId) {
-    const cat = state.categories.find(c => c.id === catId);
-    const obj = cat && cat.objects.find(o => o.id === objId);
-    if (!obj) return;
-    openModal(`
-      <h3>Редактировать объект</h3>
-      <form>
-        <div class="field">
-          <label>Название</label>
-          <input type="text" name="name" required value="${esc(obj.name)}" autocomplete="off">
-        </div>
-        <div class="modal-actions">
-          <button type="button" class="btn btn-ghost" data-modal-cancel>Отмена</button>
-          <button type="submit" class="btn btn-accent" data-modal-submit>Сохранить</button>
-        </div>
-      </form>
-    `, (data) => {
-      const name = (data.name || '').trim();
-      if (!name) return;
-      obj.name = name; save(); closeModal(); render();
+}
+function editObject(catId, objId) {
+  const cat = mainState.categories.find(c => c.id === catId);
+  const obj = cat && cat.objects.find(o => o.id === objId); if(!obj) return;
+  openModal(`
+    <h3>Редактировать объект</h3>
+    <form>
+      <div class="field"><label>Название</label><input type="text" name="name" required value="${esc(obj.name)}"></div>
+      <div class="modal-actions">
+        <button type="button" class="btn btn-ghost" data-modal-cancel>Отмена</button>
+        <button type="submit" class="btn btn-accent" data-modal-submit>Сохранить</button>
+      </div>
+    </form>`, (d) => {
+      const name = (d.name||'').trim(); if(!name) return;
+      obj.name = name; saveMain(); closeModal(); render();
     });
-  }
+}
+function deleteObject(catId, objId) {
+  const cat = mainState.categories.find(c => c.id === catId);
+  const obj = cat && cat.objects.find(o => o.id === objId); if(!obj) return;
+  if (!confirm(`Удалить объект «${obj.name}»?`)) return;
+  cat.objects = cat.objects.filter(o => o.id !== objId);
+  saveMain(); render();
+}
 
-  function deleteObject(catId, objId) {
-    const cat = state.categories.find(c => c.id === catId);
-    const obj = cat && cat.objects.find(o => o.id === objId);
-    if (!obj) return;
-    if (!confirm(`Удалить объект «${obj.name}»?`)) return;
-    cat.objects = cat.objects.filter(o => o.id !== objId);
-    save(); render();
-  }
-
-  // ---------- CRUD: Задачи ----------
-  function addTask(catId, objId) {
-    const cat = state.categories.find(c => c.id === catId);
-    const obj = cat && cat.objects.find(o => o.id === objId);
-    if (!obj) return;
-    openModal(`
-      <h3>Новая задача</h3>
-      <form>
-        <div class="field">
-          <label>Название</label>
-          <input type="text" name="name" required placeholder="Что нужно сделать?" autocomplete="off">
-        </div>
-        <div class="field">
-          <label>Дата</label>
-          <input type="date" name="date" value="${formatDateForInput(todayStr())}">
-        </div>
-        <div class="field">
-          <label>Заметка</label>
-          <textarea name="note" placeholder="Дополнительно..."></textarea>
-        </div>
-        <div class="modal-actions">
-          <button type="button" class="btn btn-ghost" data-modal-cancel>Отмена</button>
-          <button type="submit" class="btn btn-accent" data-modal-submit>Добавить</button>
-        </div>
-      </form>
-    `, (data) => {
-      const name = (data.name || '').trim();
-      if (!name) return;
-      obj.tasks.push({
-        id: uid(), name,
-        date: formatDateFromInput(data.date) || '',
-        note: (data.note || '').trim(),
-        done: false
-      });
-      save(); closeModal(); render();
+function addTask(catId, objId) {
+  const cat = mainState.categories.find(c => c.id === catId);
+  const obj = cat && cat.objects.find(o => o.id === objId); if(!obj) return;
+  openModal(`
+    <h3>Новая задача</h3>
+    <form>
+      <div class="field"><label>Название</label><input type="text" name="name" required placeholder="Что сделать?"></div>
+      <div class="field"><label>Дата</label><input type="date" name="date" value="${formatDateForInput(todayStr())}"></div>
+      <div class="field"><label>Заметка</label><textarea name="note"></textarea></div>
+      <div class="modal-actions">
+        <button type="button" class="btn btn-ghost" data-modal-cancel>Отмена</button>
+        <button type="submit" class="btn btn-accent" data-modal-submit>Добавить</button>
+      </div>
+    </form>`, (d) => {
+      const name = (d.name||'').trim(); if(!name) return;
+      obj.tasks.push({ id: uid(), name, date: formatDateFromInput(d.date)||'', note:(d.note||'').trim(), done:false });
+      saveMain(); closeModal(); render();
     });
-  }
-
-  function editTask(catId, objId, taskId) {
-    const cat = state.categories.find(c => c.id === catId);
-    const obj = cat && cat.objects.find(o => o.id === objId);
-    const task = obj && obj.tasks.find(t => t.id === taskId);
-    if (!task) return;
-    openModal(`
-      <h3>Редактировать задачу</h3>
-      <form>
-        <div class="field">
-          <label>Название</label>
-          <input type="text" name="name" required value="${esc(task.name)}" autocomplete="off">
-        </div>
-        <div class="field">
-          <label>Дата</label>
-          <input type="date" name="date" value="${formatDateForInput(task.date)}">
-        </div>
-        <div class="field">
-          <label>Заметка</label>
-          <textarea name="note">${esc(task.note)}</textarea>
-        </div>
-        <div class="modal-actions">
-          <button type="button" class="btn btn-ghost" data-modal-cancel>Отмена</button>
-          <button type="submit" class="btn btn-accent" data-modal-submit>Сохранить</button>
-        </div>
-      </form>
-    `, (data) => {
-      const name = (data.name || '').trim();
-      if (!name) return;
-      task.name = name;
-      task.date = formatDateFromInput(data.date) || '';
-      task.note = (data.note || '').trim();
-      save(); closeModal(); render();
+}
+function editTask(catId, objId, taskId) {
+  const cat = mainState.categories.find(c => c.id === catId);
+  const obj = cat && cat.objects.find(o => o.id === objId);
+  const task = obj && obj.tasks.find(t => t.id === taskId); if(!task) return;
+  openModal(`
+    <h3>Редактировать задачу</h3>
+    <form>
+      <div class="field"><label>Название</label><input type="text" name="name" required value="${esc(task.name)}"></div>
+      <div class="field"><label>Дата</label><input type="date" name="date" value="${formatDateForInput(task.date)}"></div>
+      <div class="field"><label>Заметка</label><textarea name="note">${esc(task.note)}</textarea></div>
+      <div class="modal-actions">
+        <button type="button" class="btn btn-ghost" data-modal-cancel>Отмена</button>
+        <button type="submit" class="btn btn-accent" data-modal-submit>Сохранить</button>
+      </div>
+    </form>`, (d) => {
+      const name = (d.name||'').trim(); if(!name) return;
+      task.name = name; task.date = formatDateFromInput(d.date)||''; task.note = (d.note||'').trim();
+      saveMain(); closeModal(); render();
     });
-  }
+}
+function deleteTask(catId, objId, taskId) {
+  const cat = mainState.categories.find(c => c.id === catId);
+  const obj = cat && cat.objects.find(o => o.id === objId); if(!obj) return;
+  obj.tasks = obj.tasks.filter(t => t.id !== taskId);
+  saveMain(); render();
+}
 
-  function deleteTask(catId, objId, taskId) {
-    const cat = state.categories.find(c => c.id === catId);
-    const obj = cat && cat.objects.find(o => o.id === objId);
-    if (!obj) return;
+function toggleTaskDone(catId, objId, taskId) {
+  const cat = mainState.categories.find(c => c.id === catId);
+  const obj = cat && cat.objects.find(o => o.id === objId);
+  const task = obj && obj.tasks.find(t => t.id === taskId); if(!task) return;
+  if (!task.done) {
     obj.tasks = obj.tasks.filter(t => t.id !== taskId);
-    save(); render();
+    mainState.completed.unshift({
+      id: task.id, name: task.name, date: task.date, note: task.note,
+      catId: cat.id, catName: cat.name, objId: obj.id, objName: obj.name
+    });
   }
+  saveMain(); render();
+}
+function restoreCompleted(id) {
+  const idx = mainState.completed.findIndex(c => c.id === id); if(idx === -1) return;
+  const c = mainState.completed[idx];
+  const cat = mainState.categories.find(x => x.id === c.catId);
+  const obj = cat && cat.objects.find(o => o.id === c.objId);
+  if (cat && obj) obj.tasks.push({ id: c.id, name: c.name, date: c.date, note: c.note, done: false });
+  mainState.completed.splice(idx, 1);
+  saveMain(); render();
+}
+function deleteCompleted(id) {
+  mainState.completed = mainState.completed.filter(c => c.id !== id);
+  saveMain(); render();
+}
 
-  // ---------- Выполненные ----------
-  function toggleTaskDone(catId, objId, taskId) {
-    const cat = state.categories.find(c => c.id === catId);
-    const obj = cat && cat.objects.find(o => o.id === objId);
-    const task = obj && obj.tasks.find(t => t.id === taskId);
-    if (!task) return;
-    if (!task.done) {
-      obj.tasks = obj.tasks.filter(t => t.id !== taskId);
-      state.completed.unshift({
-        id: task.id, name: task.name, date: task.date, note: task.note,
-        catId: cat.id, catName: cat.name, objId: obj.id, objName: obj.name,
-        completedAt: todayStr()
-      });
-    }
-    save(); render();
-  }
-
-  function restoreCompleted(completedId) {
-    const idx = state.completed.findIndex(c => c.id === completedId);
-    if (idx === -1) return;
-    const c = state.completed[idx];
-    const cat = state.categories.find(x => x.id === c.catId);
-    const obj = cat && cat.objects.find(o => o.id === c.objId);
-    if (cat && obj) {
-      obj.tasks.push({ id: c.id, name: c.name, date: c.date, note: c.note, done: false });
-    }
-    state.completed.splice(idx, 1);
-    save(); render();
-  }
-
-  function deleteCompleted(completedId) {
-    state.completed = state.completed.filter(c => c.id !== completedId);
-    save(); render();
-  }
-
-  // ---------- Экспорт / Импорт ----------
-  function exportData() {
-    const dataStr = JSON.stringify(state, null, 2);
-    const blob = new Blob([dataStr], { type: 'application/json' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `todo-${mode}-backup-${todayStr().replace(/\./g, '-')}.json`;
-    document.body.appendChild(a);
-    a.click();
-    document.body.removeChild(a);
-    setTimeout(() => URL.revokeObjectURL(url), 1000);
-  }
-
-  function importData() {
-    openModal(`
-      <h3>Импорт данных</h3>
-      <form>
-        <div class="field">
-          <label>Выберите файл JSON</label>
-          <input type="file" name="file" accept="application/json,.json" required>
-        </div>
-        <div class="modal-actions">
-          <button type="button" class="btn btn-ghost" data-modal-cancel>Отмена</button>
-          <button type="submit" class="btn btn-accent" data-modal-submit>Загрузить</button>
-        </div>
-      </form>
-    `, (data) => {
-      const file = data.file;
-      if (!file || !file.name) return;
+// ---------- Экспорт/Импорт ----------
+function exportData() {
+  const dataStr = JSON.stringify(mainState, null, 2);
+  const blob = new Blob([dataStr], { type: 'application/json' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = `todo-main-backup-${todayStr().replace(/\./g,'-')}.json`;
+  document.body.appendChild(a); a.click(); document.body.removeChild(a);
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+function importData() {
+  openModal(`
+    <h3>Импорт данных</h3>
+    <form>
+      <div class="field"><label>Выберите файл JSON</label><input type="file" name="file" accept="application/json,.json" required></div>
+      <div class="modal-actions">
+        <button type="button" class="btn btn-ghost" data-modal-cancel>Отмена</button>
+        <button type="submit" class="btn btn-accent" data-modal-submit>Загрузить</button>
+      </div>
+    </form>`, (d) => {
+      const file = d.file; if(!file || !file.name) return;
       const reader = new FileReader();
-      reader.onload = (e) => {
+      reader.onload = (ev) => {
         try {
-          const parsed = JSON.parse(e.target.result);
-          if (!parsed || !Array.isArray(parsed.categories)) {
-            alert('Некорректный файл: нет поля categories');
-            return;
-          }
-          state.categories = parsed.categories;
-          state.completed = Array.isArray(parsed.completed) ? parsed.completed : [];
-          save(); closeModal(); goCategories();
-        } catch (err) {
-          alert('Ошибка чтения файла: ' + err.message);
-        }
+          const p = JSON.parse(ev.target.result);
+          if (!p || !Array.isArray(p.categories)) { alert('Некорректный файл'); return; }
+          mainState.categories = p.categories;
+          mainState.completed = Array.isArray(p.completed) ? p.completed : [];
+          saveMain(); closeModal(); goCategories();
+        } catch(err) { alert('Ошибка: ' + err.message); }
       };
       reader.readAsText(file);
     });
+}
+
+// ---------- ЖУРНАЛ: проверка дублей ----------
+function findDuplicate(rec, ignoreIndex) {
+  const num = String(rec.num||'').trim().toLowerCase();
+  const reg = String(rec.reg||'').trim().toLowerCase();
+  return journalRecords.findIndex((r, i) => {
+    if (i === ignoreIndex) return false;
+    if (num && String(r.num||'').trim().toLowerCase() === num) return true;
+    if (reg && String(r.reg||'').trim().toLowerCase() === reg) return true;
+    return false;
+  });
+}
+
+// ---------- ЖУРНАЛ: карточки (список) ----------
+function renderJournalCards(app) {
+  const q = searchQuery.trim().toLowerCase();
+  let html = `
+    <div class="topbar">
+      <button class="btn btn-icon btn-ghost" id="btnBack">←</button>
+      <div class="title">${esc(getJournalName())}</div>
+      <button class="btn btn-ghost" id="btnRenameJournal">✎</button>
+    </div>
+    <div class="journal-search-mode">
+      <button class="btn ${journalSearchMode==='c2'?'active':'btn-ghost'}" data-smode="c2">Поиск по AITS+кличка</button>
+      <button class="btn ${journalSearchMode==='c24'?'active':'btn-ghost'}" data-smode="c24">Поиск по AITS (графа 24)</button>
+    </div>
+    <div class="journal-search">
+      <input type="search" id="searchInput" placeholder="Поиск..." value="${esc(searchQuery)}">
+    </div>
+  `;
+
+  const filtered = journalRecords
+    .map((r, idx) => ({ r, idx }))
+    .filter(({ r }) => {
+      if (!q) return true;
+      if (journalSearchMode === 'c24') return String(r.apts||'').toLowerCase().includes(q);
+      return String(r.reg||'').toLowerCase().includes(q);
+    });
+
+  if (filtered.length === 0) {
+    html += `<div class="empty">Нет записей</div>`;
+  } else {
+    filtered.forEach(({ r, idx }) => {
+      html += `
+        <div class="card item-card" data-jidx="${idx}">
+          <div class="item-body">
+            <div class="item-title">
+              ${r.dup ? '<span class="dup-star">★</span>' : ''}№ ${esc(r.num)} · ${esc(r.reg) || '—'}
+            </div>
+            <div class="item-sub">Отёл: ${esc(r.calving)||'—'} · Сервис: ${esc(r.service)||'—'} дн.</div>
+          </div>
+          <div class="actions">
+            <button class="btn btn-icon btn-ghost" data-jedit="${idx}">✎</button>
+          </div>
+        </div>`;
+    });
   }
 
-  // ---------- Печать ----------
-  function printHtml(title, innerHtml) {
-    const printArea = $('#printArea');
-    printArea.innerHTML = `<div class="wrap"><div class="print-title">${esc(title)}</div>${innerHtml}</div>`;
-    window.print();
-    setTimeout(() => { printArea.innerHTML = ''; }, 500);
-  }
+  html += `<button class="fab" id="fabAdd">+</button>`;
+  app.innerHTML = html;
+}
 
-  function printCategory(catId) {
-    const cat = state.categories.find(c => c.id === catId);
-    if (!cat) return;
-    let html = '';
-    if (mode === 'test') {
-      if (!cat.records || cat.records.length === 0) {
-        html += `<div class="empty">Нет записей</div>`;
+// ---------- ЖУРНАЛ: редактор записи (карточка) ----------
+function openJournalEditor(idx) {
+  const rec = journalRecords[idx];
+  if (!rec) return;
+  const months = ['январь','февраль','март','апрель','май','июнь','июль','август','сентябрь','октябрь','ноябрь','декабрь'];
+  const monthFields = months.map((name, i) => {
+    const key = MONTHS[i];
+    return `<div class="field"><label>${name}</label><input data-m="${key}" value="${esc(rec.m && rec.m[key])}"></div>`;
+  }).join('');
+
+  openModal(`
+    <h3>Запись № ${esc(rec.num)}</h3>
+    <div class="group" style="border:1px solid var(--border);border-radius:12px;padding:10px 12px;margin-bottom:12px;">
+      <div class="field"><label>№ п/п</label><input id="j_num" value="${esc(rec.num)}"></div>
+      <div class="field"><label>Рег. номер AITS, кличка</label><input id="j_reg" value="${esc(rec.reg)}"></div>
+      <div class="field"><label>Год рождения</label><input id="j_year" value="${esc(rec.year)}"></div>
+      <div class="field"><label>Дата последнего отёла</label><input id="j_calving" value="${esc(rec.calving)}"></div>
+    </div>
+
+    <div style="border:1px solid var(--border);border-radius:12px;padding:10px 12px;margin-bottom:12px;">
+      <div class="field"><label>Какое по счёту (прошлый год)</label><input id="j_lastCount" value="${esc(rec.lastCount)}"></div>
+      <div class="field"><label>Дата (прошлый год)</label><input id="j_lastDate" value="${esc(rec.lastDate)}"></div>
+      <div class="field"><label>№ быка (прошлый год)</label><input id="j_lastBull" value="${esc(rec.lastBull)}"></div>
+    </div>
+
+    <div style="border:1px solid var(--border);border-radius:12px;padding:10px 12px;margin-bottom:12px;">
+      <div class="field"><label>№ быка основной</label><input id="j_planMain" value="${esc(rec.planMain)}"></div>
+      <div class="field"><label>№ быка замена</label><input id="j_planSub" value="${esc(rec.planSub)}"></div>
+    </div>
+
+    <div style="border:1px solid var(--border);border-radius:12px;padding:10px 12px;margin-bottom:12px;">
+      <div class="field"><label>Сервис-период, дней</label><input id="j_service" value="${esc(rec.service)}"></div>
+      <div class="field"><label>Ожидаемый отёл</label><input id="j_expect" value="${esc(rec.expect)}"></div>
+      <div class="field"><label>Фактический отёл (аборт)</label><input id="j_fact" value="${esc(rec.fact)}"></div>
+      <div class="field"><label>Лёгкость, пол приплода</label><input id="j_ease" value="${esc(rec.ease)}"></div>
+      <div class="field"><label>Рег. номер в AITS (графа 24)</label><input id="j_apts" value="${esc(rec.apts)}"></div>
+    </div>
+
+    <div style="border:1px solid var(--border);border-radius:12px;padding:10px 12px;margin-bottom:12px;">
+      <div style="font-size:13px;font-weight:700;color:var(--accent);margin-bottom:8px;">Дата осеменения по месяцам</div>
+      <div class="months" style="display:grid;grid-template-columns:repeat(3,1fr);gap:6px;">${monthFields}</div>
+    </div>
+
+    <div class="modal-actions">
+      <button type="button" class="btn btn-ghost" data-modal-cancel>Отмена</button>
+      <button type="button" class="btn btn-accent" id="j_save">Сохранить</button>
+    </div>
+  `, () => {});
+
+  // ВАЖНО: кнопка "Сохранить" обрабатывается отдельно (дубли)
+  const saveBtn = $('#j_save');
+  if (saveBtn) {
+    saveBtn.onclick = () => {
+      const newRec = {
+        num: ($('#j_num').value||'').trim(),
+        reg: ($('#j_reg').value||'').trim(),
+        year: ($('#j_year').value||'').trim(),
+        calving: ($('#j_calving').value||'').trim(),
+        lastCount: ($('#j_lastCount').value||'').trim(),
+        lastDate: ($('#j_lastDate').value||'').trim(),
+        lastBull: ($('#j_lastBull').value||'').trim(),
+        planMain: ($('#j_planMain').value||'').trim(),
+        planSub: ($('#j_planSub').value||'').trim(),
+        service: ($('#j_service').value||'').trim(),
+        expect: ($('#j_expect').value||'').trim(),
+        fact: ($('#j_fact').value||'').trim(),
+        ease: ($('#j_ease').value||'').trim(),
+        apts: ($('#j_apts').value||'').trim(),
+        m: {},
+        dup: rec.dup || false
+      };
+      document.querySelectorAll('[data-m]').forEach(inp => newRec.m[inp.dataset.m] = inp.value);
+
+      // проверка дублей
+      const dupIdx = findDuplicate(newRec, idx);
+      if (dupIdx !== -1) {
+        showDuplicateDialog(newRec, idx, dupIdx);
       } else {
-        html += `<div class="card">`;
-        cat.records.forEach(r => {
-          html += `<div class="record"><div class="body">
-            <div class="num">${esc(r.number)}</div>
-            <div class="rec-date"><span class="mono">${esc(r.date)}</span></div>
-            ${r.note ? `<div class="rec-note">${esc(r.note)}</div>` : ''}
-          </div></div>`;
-        });
-        html += `</div>`;
+        journalRecords[idx] = newRec;
+        saveJournal(); closeModal(); render();
       }
-    } else {
-      if (cat.objects.length === 0) html += `<div class="empty">Нет объектов</div>`;
-      cat.objects.forEach(obj => {
-        html += `<div class="card"><h3>${esc(obj.name)}</h3>`;
-        if (obj.tasks.length === 0) html += `<div class="sub">Нет задач</div>`;
-        else obj.tasks.forEach(t => {
-          html += `<div class="task"><div class="body"><div class="name">${esc(t.name)}</div>`;
-          if (t.date || t.note) {
-            html += `<div class="note">`;
-            if (t.date) html += `<span class="mono">${esc(t.date)}</span>`;
-            if (t.date && t.note) html += ` · `;
-            if (t.note) html += esc(t.note);
-            html += `</div>`;
-          }
-          html += `</div></div>`;
-        });
-        html += `</div>`;
-      });
-    }
-    printHtml(`Категория: ${cat.name}`, html);
+    };
   }
+}
 
-  function printObject(catId, objId) {
-    if (mode === 'test') return;
-    const cat = state.categories.find(c => c.id === catId);
-    const obj = cat && cat.objects.find(o => o.id === objId);
-    if (!obj) return;
-    let html = `<div class="card"><h3>${esc(obj.name)}</h3>`;
-    if (obj.tasks.length === 0) html += `<div class="sub">Нет задач</div>`;
-    else obj.tasks.forEach(t => {
-      html += `<div class="task"><div class="body"><div class="name">${esc(t.name)}</div>`;
-      if (t.date || t.note) {
-        html += `<div class="note">`;
-        if (t.date) html += `<span class="mono">${esc(t.date)}</span>`;
-        if (t.date && t.note) html += ` · `;
-        if (t.note) html += esc(t.note);
-        html += `</div>`;
-      }
-      html += `</div></div>`;
-    });
-    html += `</div>`;
-    printHtml(`${cat.name} → ${obj.name}`, html);
-  }
+// ---------- Диалог дубля ----------
+function showDuplicateDialog(newRec, currentIdx, dupIdx) {
+  const existing = journalRecords[dupIdx];
+  openModal(`
+    <h3>⚠ Найдено совпадение</h3>
+    <div style="font-size:14px;margin-bottom:10px;color:var(--text-dim);">
+      В журнале уже есть запись с такими данными:
+    </div>
+    <div class="card" style="margin-bottom:12px;">
+      <div><b>№ ${esc(existing.num)}</b> · ${esc(existing.reg)}</div>
+      <div style="font-size:13px;color:var(--text-dim);">Отёл: ${esc(existing.calving)||'—'}</div>
+    </div>
+    <div style="font-size:14px;margin-bottom:10px;">Что сделать?</div>
+    <div class="modal-actions" style="flex-direction:column;">
+      <button type="button" class="btn btn-accent" id="dupSave">Сохранить дубль (★)</button>
+      <button type="button" class="btn btn-ghost" id="dupUpdate">Обновить существующую</button>
+      <button type="button" class="btn btn-danger" id="dupDelete">Удалить существующую и сохранить новую</button>
+      <button type="button" class="btn btn-ghost" data-modal-cancel>Отмена</button>
+    </div>
+  `, () => {});
 
-  function printCompleted() {
-    if (mode === 'test') return;
-    let html = '';
-    if (state.completed.length === 0) html += `<div class="empty">Нет выполненных задач</div>`;
-    else state.completed.forEach(c => {
-      html += `<div class="card"><div class="task"><div class="body">
-        <div class="name">${esc(c.name)}</div>
-        <div class="note">${esc(c.catName)} → ${esc(c.objName)}${c.date ? ` · <span class="mono">${esc(c.date)}</span>` : ''}${c.note ? ` · ${esc(c.note)}` : ''}</div>
-      </div></div></div>`;
-    });
-    printHtml('Выполненные задачи', html);
-  }
+  $('#dupSave').onclick = () => {
+    newRec.dup = true;
+    journalRecords.splice(currentIdx + 1, 0, newRec);
+    saveJournal(); closeModal(); render();
+  };
+  $('#dupUpdate').onclick = () => {
+    if (!confirm('Все данные существующей записи будут перезаписаны данными из карточки. Продолжить?')) return;
+    journalRecords[dupIdx] = newRec;
+    saveJournal(); closeModal(); render();
+  };
+  $('#dupDelete').onclick = () => {
+    journalRecords.splice(dupIdx, 1);
+    const insertAt = Math.max(0, dupIdx);
+    journalRecords.splice(insertAt, 0, newRec);
+    saveJournal(); closeModal(); render();
+  };
+}
 
-  // ---------- Рендер ----------
-  function render() {
-    const app = $('#app');
-    if (nav.view === 'categories') renderCategories(app);
-    else if (nav.view === 'objects') renderObjects(app);
-    else if (nav.view === 'tasks') renderTasks(app);
-    else if (nav.view === 'completed') renderCompleted(app);
-    bindEvents();
-  }
+// ---------- ЖУРНАЛ: таблица (вид как на фото) ----------
+function renderJournalTable(app) {
+  const q = searchQuery.trim().toLowerCase();
 
-  function renderCategories(app) {
-    const filtered = state.categories.filter(c => matchesSearch(c.name));
-    let html = `
-      <div class="topbar">
-        <div class="title">${mode === 'test' ? 'Тестовые категории' : 'Мои категории'}</div>
-        <button class="btn btn-ghost" id="btnExport" title="Экспорт">⇩</button>
-        <button class="btn btn-ghost" id="btnImport" title="Импорт">⇧</button>
-        ${mode === 'test' ? '' : `<button class="btn btn-ghost" id="btnCompleted" title="Выполненные">✓</button>`}
-      </div>
-      <div class="search-wrap">
-        <input type="search" id="searchInput" placeholder="Поиск категорий..." value="${esc(searchQuery)}">
-      </div>
-    `;
-    if (filtered.length === 0) {
-      html += `<div class="empty">${searchQuery ? 'Ничего не найдено' : 'Нет категорий. Нажмите +, чтобы добавить.'}</div>`;
-    } else {
-      filtered.forEach(cat => {
-        let sub;
-        if (mode === 'test') {
-          sub = `${(cat.records || []).length} записей`;
-        } else {
-          const objCount = cat.objects.length;
-          const taskCount = cat.objects.reduce((s, o) => s + o.tasks.length, 0);
-          sub = `${objCount} объектов · ${taskCount} задач`;
-        }
-        html += `
-          <div class="card item-card" data-cat-open="${cat.id}">
-            <div class="item-body">
-              <div class="item-title">${esc(cat.name)}</div>
-              <div class="item-sub">${sub}</div>
-            </div>
-            <div class="actions">
-              <button class="btn btn-icon btn-ghost" data-cat-edit="${cat.id}" title="Редактировать">✎</button>
-              <button class="btn btn-icon btn-ghost" data-cat-delete="${cat.id}" title="Удалить">🗑</button>
-            </div>
-          </div>`;
-      });
-    }
-    html += `<button class="fab" id="fabAdd" title="Добавить категорию">+</button>`;
-    app.innerHTML = html;
-  }
+  let html = `
+    <div class="topbar">
+      <button class="btn btn-icon btn-ghost" id="btnBack">←</button>
+      <div class="title">${esc(getJournalName())}</div>
+      <button class="btn btn-ghost" id="btnJournalCardsView">Карточки</button>
+    </div>
+    <div class="journal-search-mode">
+      <button class="btn ${journalSearchMode==='c2'?'active':'btn-ghost'}" data-smode="c2">Поиск по AITS+кличка</button>
+      <button class="btn ${journalSearchMode==='c24'?'active':'btn-ghost'}" data-smode="c24">Поиск по AITS (24)</button>
+    </div>
+    <div class="journal-search">
+      <input type="search" id="searchInput" placeholder="Поиск..." value="${esc(searchQuery)}">
+    </div>
+    <div class="journal-wrap">
+      <table class="journal-table">
+        <thead>
+          <tr>
+            <th rowspan="3">№ п/п<span class="n">1</span></th>
+            <th rowspan="3">Рег. номер AITS, кличка<span class="n">2</span></th>
+            <th rowspan="3">Год рожд.<span class="n">3</span></th>
+            <th rowspan="3">Дата посл. отёла<span class="n">4</span></th>
+            <th colspan="3">Последнее осеменение (прошлый год)</th>
+            <th colspan="2">Намечено осеменить</th>
+            <th colspan="12">Дата осеменения — месяц</th>
+            <th rowspan="3" class="vhead">Сервис-период, дней<span class="n">20</span></th>
+            <th colspan="2">Дата</th>
+            <th rowspan="3">Лёгкость, пол приплода<span class="n">23</span></th>
+            <th rowspan="3">Рег. номер AITS<span class="n">24</span></th>
+          </tr>
+          <tr>
+            <th rowspan="2">Какое по счёту<span class="n">5</span></th>
+            <th rowspan="2">Дата<span class="n">6</span></th>
+            <th rowspan="2">№ быка<span class="n">7</span></th>
+            <th rowspan="2">№ быка осн.<span class="n">8</span></th>
+            <th rowspan="2">№ быка зам.<span class="n">9</span></th>
+            ${['Январь','Февраль','Март','Апрель','Май','Июнь','Июль','Август','Сентябрь','Октябрь','Ноябрь','Декабрь']
+              .map((m,i)=>`<th class="vhead">${m}<span class="n">${10+i}</span></th>`).join('')}
+            <th rowspan="2">Ожидаемого отёла<span class="n">21</span></th>
+            <th rowspan="2">Фактического отёла<span class="n">22</span></th>
+          </tr>
+        </thead>
+        <tbody>
+  `;
 
-  function renderObjects(app) {
-    if (mode === 'test') { renderTestCategory(app); return; }
-    const cat = state.categories.find(c => c.id === nav.catId);
-    if (!cat) { goCategories(); return; }
-    const filtered = cat.objects.filter(o => matchesSearch(o.name));
-    let html = `
-      <div class="topbar">
-        <button class="btn btn-icon btn-ghost" id="btnBack">←</button>
-        <div class="title">${esc(cat.name)}</div>
-        <button class="btn btn-ghost" id="btnPrintCat">Печать</button>
-      </div>
-      <div class="search-wrap">
-        <input type="search" id="searchInput" placeholder="Поиск объектов..." value="${esc(searchQuery)}">
-      </div>
-    `;
-    if (filtered.length === 0) {
-      html += `<div class="empty">${searchQuery ? 'Ничего не найдено' : 'Нет объектов. Нажмите +, чтобы добавить.'}</div>`;
-    } else {
-      filtered.forEach(obj => {
-        html += `
-          <div class="card item-card" data-obj-open="${obj.id}">
-            <div class="item-body">
-              <div class="item-title">${esc(obj.name)}</div>
-              <div class="item-sub">${obj.tasks.length} задач</div>
-            </div>
-            <div class="actions">
-              <button class="btn btn-icon btn-ghost" data-obj-edit="${obj.id}" title="Редактировать">✎</button>
-              <button class="btn btn-icon btn-ghost" data-obj-delete="${obj.id}" title="Удалить">🗑</button>
-            </div>
-          </div>`;
-      });
-    }
-    html += `<button class="fab" id="fabAdd" title="Добавить объект">+</button>`;
-    app.innerHTML = html;
-  }
+  const filtered = journalRecords
+    .map((r, idx) => ({ r, idx }))
+    .filter(({ r }) => {
+      if (!q) return true;
+      if (journalSearchMode === 'c24') return String(r.apts||'').toLowerCase().includes(q);
+      return String(r.reg||'').toLowerCa
 
-  function renderTestCategory(app) {
-    const cat = state.categories.find(c => c.id === nav.catId);
-    if (!cat) { goCategories(); return; }
-    if (!cat.records) cat.records = [];
-    const filtered = cat.records.filter(r =>
-      matchesSearch(r.number) || matchesSearch(r.note) || matchesSearch(r.date)
-    );
-    let html = `
-      <div class="topbar">
-        <button class="btn btn-icon btn-ghost" id="btnBack">←</button>
-        <div class="title">${esc(cat.name)}</div>
-        <button class="btn btn-ghost" id="btnPrintCat">Печать</button>
-      </div>
-      <div class="search-wrap">
-        <input type="search" id="searchInput" placeholder="Поиск записей..." value="${esc(searchQuery)}">
-      </div>
-    `;
-    if (filtered.length === 0) {
-      html += `<div class="empty">${searchQuery ? 'Ничего не найдено' : 'Нет записей. Нажмите +, чтобы добавить.'}</div>`;
-    } else {
-      html += `<div class="card">`;
-      filtered.forEach(r => {
-        html += `
-          <div class="record">
-            <div class="body">
-              <div class="num">${esc(r.number)}</div>
-              <div class="rec-date"><span class="mono">${esc(r.date)}</span></div>
-              ${r.note ? `<div class="rec-note">${esc(r.note)}</div>` : ''}
-            </div>
-            <div class="task-actions">
-              <button class="btn btn-icon btn-ghost" data-rec-edit="${r.id}" title="Редактировать">✎</button>
-              <button class="btn btn-icon btn-ghost" data-rec-delete="${r.id}" title="Удалить">🗑</button>
-            </div>
-          </div>`;
-      });
-      html += `</div>`;
-    }
-    html += `<button class="fab" id="fabAdd" title="Добавить запись">+</button>`;
-    app.innerHTML = html;
-  }
+// =======================================================
+// ЧАСТЬ 3: события, среда, долгое нажатие, старт
+// =======================================================
 
-  function renderTasks(app) {
-    if (mode === 'test') return;
-    const cat = state.categories.find(c => c.id === nav.catId);
-    const obj = cat && cat.objects.find(o => o.id === nav.objId);
-    if (!obj) { goObjects(nav.catId); return; }
-    const filtered = obj.tasks.filter(t =>
-      matchesSearch(t.name) || matchesSearch(t.note) || matchesSearch(t.date)
-    );
-    let html = `
-      <div class="topbar">
-        <button class="btn btn-icon btn-ghost" id="btnBack">←</button>
-        <div class="title">${esc(obj.name)}</div>
-        <button class="btn btn-ghost" id="btnPrintObj">Печать</button>
-      </div>
-      <div class="search-wrap">
-        <input type="search" id="searchInput" placeholder="Поиск задач..." value="${esc(searchQuery)}">
-      </div>
-    `;
-    if (filtered.length === 0) {
-      html += `<div class="empty">${searchQuery ? 'Ничего не найдено' : 'Нет задач. Нажмите +, чтобы добавить.'}</div>`;
-    } else {
-      html += `<div class="card">`;
-      filtered.forEach(t => {
-        html += `
-          <div class="task ${t.done ? 'done' : ''}">
-            <span class="check" data-task-toggle="${t.id}">${t.done ? '✓' : ''}</span>
-            <div class="body">
-              <div class="name">${esc(t.name)}</div>
-              ${(t.date || t.note) ? `<div class="note">${t.date ? `<span class="mono">${esc(t.date)}</span>` : ''}${t.date && t.note ? ' · ' : ''}${t.note ? esc(t.note) : ''}</div>` : ''}
-            </div>
-            <div class="task-actions">
-              <button class="btn btn-icon btn-ghost" data-task-edit="${t.id}" title="Редактировать">✎</button>
-              <button class="btn btn-icon btn-ghost" data-task-delete="${t.id}" title="Удалить">🗑</button>
-            </div>
-          </div>`;
-      });
-      html += `</div>`;
-    }
-    html += `<button class="fab" id="fabAdd" title="Добавить задачу">+</button>`;
-    app.innerHTML = html;
-  }
+function bindJournalEvents() {
+  const app = $('#app');
+  if (!app) return;
 
-  function renderCompleted(app) {
-    const filtered = state.completed.filter(c =>
-      matchesSearch(c.name) || matchesSearch(c.note) || matchesSearch(c.catName) || matchesSearch(c.objName)
-    );
-    let html = `
-      <div class="topbar">
-        <button class="btn btn-icon btn-ghost" id="btnBack">←</button>
-        <div class="title">Выполненные</div>
-        <button class="btn btn-ghost" id="btnPrintCompleted">Печать</button>
-      </div>
-      <div class="search-wrap">
-        <input type="search" id="searchInput" placeholder="Поиск выполненных..." value="${esc(searchQuery)}">
-      </div>
-    `;
-    if (filtered.length === 0) {
-      html += `<div class="empty">${searchQuery ? 'Ничего не найдено' : 'Нет выполненных задач'}</div>`;
-    } else {
-      html += `<div class="card">`;
-      filtered.forEach(c => {
-        html += `
-          <div class="task done">
-            <span class="check done">✓</span>
-            <div class="body">
-              <div class="name">${esc(c.name)}</div>
-              <div class="note">${esc(c.catName)} → ${esc(c.objName)}${c.date ? ` · <span class="mono">${esc(c.date)}</span>` : ''}${c.note ? ` · ${esc(c.note)}` : ''}</div>
-            </div>
-            <div class="task-actions">
-              <button class="btn btn-icon btn-ghost" data-completed-restore="${c.id}" title="Вернуть в работу">↺</button>
-              <button class="btn btn-icon btn-ghost" data-completed-delete="${c.id}" title="Удалить">🗑</button>
-            </div>
-          </div>`;
-      });
-      html += `</div>`;
-    }
-    app.innerHTML = html;
-  }
+  // Переключение режима поиска в журнале
+  document.querySelectorAll('[data-smode]').forEach(btn => {
+    btn.onclick = () => {
+      journalSearchMode = btn.dataset.smode;
+      render();
+    };
+  });
 
-  function matchesSearch(text) {
-    if (!searchQuery) return true;
-    return String(text || '').toLowerCase().includes(searchQuery.toLowerCase());
-  }
-
-  // ---------- CRUD: Записи тестовой среды ----------
-  function addRecord(catId) {
-    const cat = state.categories.find(c => c.id === catId);
-    if (!cat) return;
-    if (!cat.records) cat.records = [];
-    openModal(`
-      <h3>Новая запись</h3>
-      <form>
-        <div class="field">
-          <label>Номер</label>
-          <input type="text" name="number" required placeholder="Например: 101" autocomplete="off">
-        </div>
-        <div class="field">
-          <label>Дата</label>
-          <input type="date" name="date" value="${formatDateForInput(todayStr())}">
-        </div>
-        <div class="field">
-          <label>Комментарий</label>
-          <textarea name="note" placeholder="Комментарий..."></textarea>
-        </div>
-        <div class="modal-actions">
-          <button type="button" class="btn btn-ghost" data-modal-cancel>Отмена</button>
-          <button type="submit" class="btn btn-accent" data-modal-submit>Добавить</button>
-        </div>
-      </form>
-    `, (data) => {
-      const number = (data.number || '').trim();
-      if (!number) return;
-      cat.records.push({
-        id: uid(),
-        number,
-        date: formatDateFromInput(data.date) || '',
-        note: (data.note || '').trim()
-      });
-      save(); closeModal(); render();
-    });
-  }
-
-  function editRecord(catId, recId) {
-    const cat = state.categories.find(c => c.id === catId);
-    const rec = cat && cat.records && cat.records.find(r => r.id === recId);
-    if (!rec) return;
-    openModal(`
-      <h3>Редактировать запись</h3>
-      <form>
-        <div class="field">
-          <label>Номер</label>
-          <input type="text" name="number" required value="${esc(rec.number)}" autocomplete="off">
-        </div>
-        <div class="field">
-          <label>Дата</label>
-          <input type="date" name="date" value="${formatDateForInput(rec.date)}">
-        </div>
-        <div class="field">
-          <label>Комментарий</label>
-          <textarea name="note">${esc(rec.note)}</textarea>
-        </div>
-        <div class="modal-actions">
-          <button type="button" class="btn btn-ghost" data-modal-cancel>Отмена</button>
-          <button type="submit" class="btn btn-accent" data-modal-submit>Сохранить</button>
-        </div>
-      </form>
-    `, (data) => {
-      const number = (data.number || '').trim();
-      if (!number) return;
-      rec.number = number;
-      rec.date = formatDateFromInput(data.date) || '';
-      rec.note = (data.note || '').trim();
-      save(); closeModal(); render();
-    });
-  }
-
-  function deleteRecord(catId, recId) {
-    const cat = state.categories.find(c => c.id === catId);
-    if (!cat || !cat.records) return;
-    cat.records = cat.records.filter(r => r.id !== recId);
-    save(); render();
-  }
-
-  // ---------- Обработчики ----------
-  function bindEvents() {
-    const searchInput = $('#searchInput');
-    if (searchInput) {
-      searchInput.addEventListener('input', (e) => {
-        searchQuery = e.target.value;
-        render();
-        const newInput = $('#searchInput');
-        if (newInput) {
-          newInput.focus();
-          newInput.setSelectionRange(searchQuery.length, searchQuery.length);
-        }
-      });
-    }
-
-    const btnBack = $('#btnBack');
-    if (btnBack) {
-      btnBack.addEventListener('click', () => {
-        if (nav.view === 'objects' || nav.view === 'tasks' || nav.view === 'completed') {
-          if (nav.view === 'tasks') goObjects(nav.catId);
-          else goCategories();
-        }
-      });
-    }
-
-    const btnExport = $('#btnExport');
-    if (btnExport) btnExport.addEventListener('click', exportData);
-    const btnImport = $('#btnImport');
-    if (btnImport) btnImport.addEventListener('click', importData);
-    const btnCompleted = $('#btnCompleted');
-    if (btnCompleted) btnCompleted.addEventListener('click', goCompleted);
-
-    const btnPrintCat = $('#btnPrintCat');
-    if (btnPrintCat) btnPrintCat.addEventListener('click', () => printCategory(nav.catId));
-    const btnPrintObj = $('#btnPrintObj');
-    if (btnPrintObj) btnPrintObj.addEventListener('click', () => printObject(nav.catId, nav.objId));
-    const btnPrintCompleted = $('#btnPrintCompleted');
-    if (btnPrintCompleted) btnPrintCompleted.addEventListener('click', printCompleted);
-
-    const fabAdd = $('#fabAdd');
-    if (fabAdd) {
-      fabAdd.addEventListener('click', () => {
-        if (nav.view === 'categories') addCategory();
-        else if (nav.view === 'objects') {
-          if (mode === 'test') addRecord(nav.catId);
-          else addObject(nav.catId);
-        }
-        else if (nav.view === 'tasks') addTask(nav.catId, nav.objId);
-      });
-    }
-
-    $('#app').onclick = (e) => {
-      const target = e.target;
-
-      const catOpen = target.closest('[data-cat-open]');
-      if (catOpen && !target.closest('button')) {
-        goObjects(catOpen.dataset.catOpen);
-        return;
-      }
-      const catEdit = target.closest('[data-cat-edit]');
-      if (catEdit) { e.stopPropagation(); editCategory(catEdit.dataset.catEdit); return; }
-      const catDelete = target.closest('[data-cat-delete]');
-      if (catDelete) { e.stopPropagation(); deleteCategory(catDelete.dataset.catDelete); return; }
-
-      const objOpen = target.closest('[data-obj-open]');
-      if (objOpen && !target.closest('button')) { goTasks(nav.catId, objOpen.dataset.objOpen); return; }
-      const objEdit = target.closest('[data-obj-edit]');
-      if (objEdit) { e.stopPropagation(); editObject(nav.catId, objEdit.dataset.objEdit); return; }
-      const objDelete = target.closest('[data-obj-delete]');
-      if (objDelete) { e.stopPropagation(); deleteObject(nav.catId, objDelete.dataset.objDelete); return; }
-
-      const taskToggle = target.closest('[data-task-toggle]');
-      if (taskToggle) { toggleTaskDone(nav.catId, nav.objId, taskToggle.dataset.taskToggle); return; }
-      const taskEdit = target.closest('[data-task-edit]');
-      if (taskEdit) { editTask(nav.catId, nav.objId, taskEdit.dataset.taskEdit); return; }
-      const taskDelete = target.closest('[data-task-delete]');
-      if (taskDelete) { deleteTask(nav.catId, nav.objId, taskDelete.dataset.taskDelete); return; }
-
-      const recEdit = target.closest('[data-rec-edit]');
-      if (recEdit) { editRecord(nav.catId, recEdit.dataset.recEdit); return; }
-      const recDelete = target.closest('[data-rec-delete]');
-      if (recDelete) { deleteRecord(nav.catId, recDelete.dataset.recDelete); return; }
-
-      const compRestore = target.closest('[data-completed-restore]');
-      if (compRestore) { restoreCompleted(compRestore.dataset.completedRestore); return; }
-      const compDelete = target.closest('[data-completed-delete]');
-      if (compDelete) { deleteCompleted(compDelete.dataset.completedDelete); return; }
+  // Кнопка "Назад"
+  const btnBack = $('#btnBack');
+  if (btnBack) {
+    btnBack.onclick = () => {
+      if (mode === 'test') goCategories();
+      else if (nav.view === 'tasks') goObjects(nav.catId);
+      else goCategories();
     };
   }
 
-  // ---------- Долгое нажатие ----------
-  function setupLongPress() {
-    let pressTimer = null;
-    let startX = 0, startY = 0;
-    const MOVE_TOLERANCE = 10;
-    const DELAY = 600;
-
-    function clearTimer() {
-      if (pressTimer) { clearTimeout(pressTimer); pressTimer = null; }
-    }
-
-    function isInteractive(target) {
-      return target.closest('button, a, input, textarea, select, .modal, .modal-backdrop, [role="button"], .task, .record, .item-card');
-    }
-
-    document.addEventListener('pointerdown', (e) => {
-      if (isInteractive(e.target)) return;
-      startX = e.clientX;
-      startY = e.clientY;
-      clearTimer();
-      pressTimer = setTimeout(() => {
-        pressTimer = null;
-        openModeMenu();
-      }, DELAY);
-    });
-
-    document.addEventListener('pointermove', (e) => {
-      if (!pressTimer) return;
-      if (Math.abs(e.clientX - startX) > MOVE_TOLERANCE || Math.abs(e.clientY - startY) > MOVE_TOLERANCE) {
-        clearTimer();
-      }
-    });
-
-    document.addEventListener('pointerup', clearTimer);
-    document.addEventListener('pointercancel', clearTimer);
-    document.addEventListener('pointerleave', clearTimer);
+  // Переход из карточек в таблицу журнала (и обратно)
+  const btnToTable = $('#btnJournalTableView');
+  if (btnToTable) {
+    btnToTable.onclick = () => {
+      nav.view = 'journal_table';
+      render();
+    };
+  }
+  const btnToCards = $('#btnJournalCardsView');
+  if (btnToCards) {
+    btnToCards.onclick = () => {
+      nav.view = 'categories';
+      render();
+    };
+  }
+  const btnRename = $('#btnRenameJournal');
+  if (btnRename) {
+    btnRename.onclick = () => {
+      const currentName = getJournalName();
+      openModal(`
+        <h3>Название журнала</h3>
+        <div style="font-size:14px;color:var(--text-dim);margin-bottom:10px;">
+          Название можно задать только один раз. После сохранения изменить его будет нельзя.
+        </div>
+        <form>
+          <div class="field"><label>Название</label><input type="text" name="name" required value="${esc(currentName)}"></div>
+          <div class="modal-actions">
+            <button type="button" class="btn btn-ghost" data-modal-cancel>Отмена</button>
+            <button type="submit" class="btn btn-accent" data-modal-submit>Сохранить</button>
+          </div>
+        </form>`, (d) => {
+          const name = (d.name||'').trim();
+          if (!name) return;
+          localStorage.setItem(JOURNAL_NAME_KEY, name);
+          closeModal(); render();
+        });
+    };
   }
 
-  // ---------- Старт ----------
-  load();
-  applyModeUI();
-  setupLongPress();
-  render();
-  setTimeout(showHintIfNeeded, 500);
+  // Основная среда: события через делегирование
+  app.onclick = (e) => {
+    const t = e.target;
 
-})();
+    if (mode === 'main') {
+      const catOpen = t.closest('[data-cat-open]');
+      if (catOpen && !t.closest('button')) { goObjects(catOpen.dataset.catOpen); return; }
+      const catEdit = t.closest('[data-cat-edit]');
+      if (catEdit) { e.stopPropagation(); editCategory(catEdit.dataset.catEdit); return; }
+      const catDelete = t.closest('[data-cat-delete]');
+      if (catDelete) { e.stopPropagation(); deleteCategory(catDelete.dataset.catDelete); return; }
+
+      const objOpen = t.closest('[data-obj-open]');
+      if (objOpen && !t.closest('button')) { goTasks(nav.catId, objOpen.dataset.objOpen); return; }
+      const objEdit = t.closest('[data-obj-edit]');
+      if (objEdit) { e.stopPropagation(); editObject(nav.catId, objEdit.dataset.objEdit); return; }
+      const objDelete = t.closest('[data-obj-delete]');
+      if (objDelete) { e.stopPropagation(); deleteObject(nav.catId, objDelete.dataset.objDelete); return; }
+
+      const taskToggle = t.closest('[data-task-toggle]');
+      if (taskToggle) { toggleTaskDone(nav.catId, nav.objId, taskToggle.dataset.taskToggle); return; }
+      const taskEdit = t.closest('[data-task-edit]');
+      if (taskEdit) { editTask(nav.catId, nav.objId, taskEdit.dataset.taskEdit); return; }
+      const taskDelete = t.closest('[data-task-delete]');
+      if (taskDelete) { deleteTask(nav.catId, nav.objId, taskDelete.dataset.taskDelete); return; }
+
+      const compRestore = t.closest('[data-completed-restore]');
+      if (compRestore) { restoreCompleted(compRestore.dataset.completedRestore); return; }
+      const compDelete = t.closest('[data-completed-delete]');
+      if (compDelete) { deleteCompleted(compDelete.dataset.completedDelete); return; }
+    } else {
+      // Журнал
+      const jEdit = t.closest('[data-jedit]');
+      if (jEdit) { openJournalEditor(Number(jEdit.dataset.jedit)); return; }
+      const jCard = t.closest('[data-jidx]');
+      if (jCard && !t.closest('button')) { openJournalEditor(Number(jCard.dataset.jidx)); return; }
+    }
+  };
+
+  // FAB и основные кнопки
+  const fabAdd = $('#fabAdd');
+  if (fabAdd) {
+    fabAdd.onclick = () => {
+      if (mode === 'main') {
+        if (nav.view === 'categories') addCategory();
+        else if (nav.view === 'objects') addObject(nav.catId);
+        else if (nav.view === 'tasks') addTask(nav.catId, nav.objId);
+      } else {
+        // добавить пустую запись (17 строк)
+        const startNum = journalRecords.length + 1;
+        journalRecords.push(createEmptyRecord(startNum));
+        saveJournal(); render();
+      }
+    };
+  }
+
+  const btnExport = $('#btnExport');
+  if (btnExport) btnExport.onclick = exportData;
+  const btnImport = $('#btnImport');
+  if (btnImport) btnImport.onclick = importData;
+  const btnCompleted = $('#btnCompleted');
+  if (btnCompleted) btnCompleted.onclick = goCompleted;
+
+  // Поиск
+  const searchInput = $('#searchInput');
+  if (searchInput) {
+    searchInput.addEventListener('input', (e) => {
+      searchQuery = e.target.value;
+      render();
+      const ni = $('#searchInput');
+      if (ni) { ni.focus(); ni.setSelectionRange(searchQuery.length, searchQuery.length); }
+    });
+  }
+}
+
+function bindEvents() {
+  bindJournalEvents();
+}
+
+// ---------- Меню выбора среды ----------
+function openModeMenu() {
+  openModal(`
+    <div class="hint-modal">
+      <h3>Выбор среды</h3>
+      <form>
+        <div class="field">
+          <label>Среда</label>
+          <select name="mode">
+            <option value="main" ${mode === 'main' ? 'selected' : ''}>Основная среда</option>
+            <option value="test" ${mode === 'test' ? 'selected' : ''}>${esc(getJournalName())}</option>
+          </select>
+        </div>
+        <div class="modal-actions">
+          <button type="button" class="btn btn-ghost" data-modal-cancel>Отмена</button>
+          <button type="submit" class="btn btn-accent" data-modal-submit>Переключить</button>
+        </div>
+      </form>
+    </div>
+  `, (data) => {
+    const newMode = data.mode === 'test' ? 'test' : 'main';
+    closeModal();
+    switchMode(newMode);
+    if (newMode === 'test') askRenameJournalOnce();
+  });
+}
+
+// ---------- Подсказка ----------
+function showHintIfNeeded() {
+  if (localStorage.getItem(HINT_SHOWN_KEY)) return;
+  localStorage.setItem(HINT_SHOWN_KEY, '1');
+  openModal(`
+    <div class="hint-modal">
+      <h3>Добро пожаловать!</h3>
+      <div class="hint-text">
+        Чтобы переключить среду (основная / журнал), <strong>долго нажмите на пустое место</strong> на экране (около 0,6 сек).
+      </div>
+      <div class="modal-actions">
+        <button type="button" class="btn btn-accent" data-modal-cancel>Понятно</button>
+      </div>
+    </div>
+  `, () => {});
+}
+
+// ---------- Долгое нажатие ----------
+function setupLongPress() {
+  let pressTimer = null;
+  let startX = 0, startY = 0;
+  const MOVE_TOLERANCE = 10;
+  const DELAY = 600;
+
+  function clearTimer() {
+    if (pressTimer) { clearTimeout(pressTimer); pressTimer = null; }
+  }
+  function isInteractive(target) {
+    return target.closest('button, a, input, textarea, select, .modal, .modal-backdrop, [role="button"], .task, .record, .item-card, table');
+  }
+
+  document.addEventListener('pointerdown', (e) => {
+    if (isInteractive(e.target)) return;
+    startX = e.clientX; startY = e.clientY;
+    clearTimer();
+    pressTimer = setTimeout(() => {
+      pressTimer = null;
+      openModeMenu();
+    }, DELAY);
+  });
+  document.addEventListener('pointermove', (e) => {
+    if (!pressTimer) return;
+    if (Math.abs(e.clientX - startX) > MOVE_TOLERANCE || Math.abs(e.clientY - startY) > MOVE_TOLERANCE) clearTimer();
+  });
+  document.addEventListener('pointerup', clearTimer);
+  document.addEventListener('pointercancel', clearTimer);
+  document.addEventListener('pointerleave', clearTimer);
+}
+
+// ---------- Старт ----------
+loadMain();
+loadJournal();
+applyModeUI();
+setupLongPress();
+render();
+setTimeout(showHintIfNeeded, 500);
+ })();
