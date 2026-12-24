@@ -1,6 +1,5 @@
 /* =========================================================
-   РАБОТА — исправленный script.js
-   + Журнал осеменения (карточки + таблица)
+   РАБОТА — финальный script.js
    ========================================================= */
 
 (function () {
@@ -13,10 +12,8 @@
   const JOURNAL_NAME_KEY = 'mini_todo_journal_name';
 
   let mode = localStorage.getItem(MODE_KEY) === 'test' ? 'test' : 'main';
-
   let mainState = { categories: [], completed: [] };
   let journalRecords = [];
-
   let nav = { view: 'categories', catId: null, objId: null };
   let searchQuery = '';
   let journalSearchMode = 'c2';
@@ -30,20 +27,18 @@
     if (str == null) return '';
     return String(str).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;');
   }
-
   function todayStr() {
     const d = new Date();
     return String(d.getDate()).padStart(2,'0') + '.' + String(d.getMonth()+1).padStart(2,'0') + '.' + d.getFullYear();
   }
-
-  function formatDateForInput(ddmmyyyy) {
-    if (!ddmmyyyy) return '';
-    const m = /^(\d{2})\.(\d{2})\.(\d{4})$/.exec(ddmmyyyy.trim());
+  function formatDateForInput(s) {
+    if (!s) return '';
+    const m = /^(\d{2})\.(\d{2})\.(\d{4})$/.exec(s.trim());
     return m ? `${m[3]}-${m[2]}-${m[1]}` : '';
   }
-  function formatDateFromInput(yyyymmdd) {
-    if (!yyyymmdd) return '';
-    const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(yyyymmdd);
+  function formatDateFromInput(s) {
+    if (!s) return '';
+    const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(s);
     return m ? `${m[3]}.${m[2]}.${m[1]}` : '';
   }
 
@@ -65,7 +60,6 @@
   function saveMain() {
     try { localStorage.setItem(STORAGE_MAIN, JSON.stringify(mainState)); } catch (e) {}
   }
-
   function createEmptyRecord(num) {
     return {
       num: String(num), reg: '', year: '', calving: '',
@@ -76,7 +70,6 @@
       dup: false
     };
   }
-
   function loadJournal() {
     try {
       const raw = localStorage.getItem(STORAGE_JOURNAL);
@@ -91,7 +84,6 @@
   function saveJournal() {
     try { localStorage.setItem(STORAGE_JOURNAL, JSON.stringify(journalRecords)); } catch (e) {}
   }
-
   function getJournalName() {
     return localStorage.getItem(JOURNAL_NAME_KEY) || 'Журнал осеменения';
   }
@@ -101,7 +93,6 @@
     document.body.classList.toggle('test-mode', mode === 'test');
     document.body.classList.toggle('journal-blue', mode === 'test');
   }
-
   function switchMode(newMode) {
     if (newMode === mode) return;
     saveMain();
@@ -110,12 +101,12 @@
     loadMain();
     loadJournal();
     applyModeUI();
-    nav = { view: 'categories', catId: null, objId: null }; // сброс навигации
+    nav = { view: 'categories', catId: null, objId: null };
     searchQuery = '';
     render();
   }
 
-  // ---------- Модальные окна ----------
+  // ---------- Модалки ----------
   let modalSubmitHandler = null;
   function openModal(html, onSubmit) {
     const backdrop = $('#modalBackdrop');
@@ -150,7 +141,7 @@
     }
   });
 
-  // ---------- Навигация (основная) ----------
+  // ---------- Навигация ----------
   function goCategories() { nav = { view: 'categories', catId: null, objId: null }; searchQuery = ''; render(); }
   function goObjects(catId) {
     const cat = mainState.categories.find(c => c.id === catId);
@@ -164,16 +155,12 @@
     nav = { view: 'tasks', catId, objId }; searchQuery = ''; render();
   }
   function goCompleted() { nav = { view: 'completed', catId: null, objId: null }; searchQuery = ''; render(); }
-
   function matchesSearch(text) {
     if (!searchQuery) return true;
     return String(text || '').toLowerCase().includes(searchQuery.toLowerCase());
   }
 
   // ---------- CRUD основной среды ----------
-  // (здесь всё без изменений, поэтому я пропущу детали, они идентичны прошлым, 
-  // но вставлю их полностью, чтобы не было ошибок)
-
   function addCategory() {
     openModal(`
       <h3>Новая категория</h3>
@@ -356,7 +343,7 @@
       });
   }
 
-  // ---------- ЖУРНАЛ ----------
+  // ---------- Журнал ----------
   function findDuplicate(rec, ignoreIndex) {
     const num = String(rec.num||'').trim().toLowerCase();
     const reg = String(rec.reg||'').trim().toLowerCase();
@@ -384,7 +371,6 @@
         <input type="search" id="searchInput" placeholder="Поиск..." value="${esc(searchQuery)}">
       </div>
     `;
-
     const filtered = journalRecords
       .map((r, idx) => ({ r, idx }))
       .filter(({ r }) => {
@@ -392,26 +378,19 @@
         if (journalSearchMode === 'c24') return String(r.apts||'').toLowerCase().includes(q);
         return String(r.reg||'').toLowerCase().includes(q);
       });
-
-    if (filtered.length === 0) {
-      html += `<div class="empty">Нет записей</div>`;
-    } else {
+    if (filtered.length === 0) html += `<div class="empty">Нет записей</div>`;
+    else {
       filtered.forEach(({ r, idx }) => {
         html += `
           <div class="card item-card" data-jidx="${idx}">
             <div class="item-body">
-              <div class="item-title">
-                ${r.dup ? '<span class="dup-star">★</span>' : ''}№ ${esc(r.num)} · ${esc(r.reg) || '—'}
-              </div>
+              <div class="item-title">${r.dup ? '<span class="dup-star">★</span>' : ''}№ ${esc(r.num)} · ${esc(r.reg) || '—'}</div>
               <div class="item-sub">Отёл: ${esc(r.calving)||'—'} · Сервис: ${esc(r.service)||'—'} дн.</div>
             </div>
-            <div class="actions">
-              <button class="btn btn-icon btn-ghost" data-jedit="${idx}">✎</button>
-            </div>
+            <div class="actions"><button class="btn btn-icon btn-ghost" data-jedit="${idx}">✎</button></div>
           </div>`;
       });
     }
-
     html += `<button class="fab" id="fabAdd">+</button>`;
     app.innerHTML = html;
   }
@@ -427,7 +406,7 @@
 
     openModal(`
       <h3>Запись № ${esc(rec.num)}</h3>
-      <div class="group" style="border:1px solid var(--border);border-radius:12px;padding:10px 12px;margin-bottom:12px;">
+      <div style="border:1px solid var(--border);border-radius:12px;padding:10px 12px;margin-bottom:12px;">
         <div class="field"><label>№ п/п</label><input id="j_num" value="${esc(rec.num)}"></div>
         <div class="field"><label>Рег. номер AITS, кличка</label><input id="j_reg" value="${esc(rec.reg)}"></div>
         <div class="field"><label>Год рождения</label><input id="j_year" value="${esc(rec.year)}"></div>
@@ -447,7 +426,7 @@
         <div class="field"><label>Ожидаемый отёл</label><input id="j_expect" value="${esc(rec.expect)}"></div>
         <div class="field"><label>Фактический отёл (аборт)</label><input id="j_fact" value="${esc(rec.fact)}"></div>
         <div class="field"><label>Лёгкость, пол приплода</label><input id="j_ease" value="${esc(rec.ease)}"></div>
-        <div class="field"><label>Рег. номер в AITS (графа 24)</label><input id="j_apts" value="${esc(rec.apts)}"></div>
+        <div class="field"><label>Рег. номер в AITS (24)</label><input id="j_apts" value="${esc(rec.apts)}"></div>
       </div>
       <div style="border:1px solid var(--border);border-radius:12px;padding:10px 12px;margin-bottom:12px;">
         <div style="font-size:13px;font-weight:700;color:var(--accent);margin-bottom:8px;">Дата осеменения по месяцам</div>
@@ -481,12 +460,8 @@
       document.querySelectorAll('[data-m]').forEach(inp => newRec.m[inp.dataset.m] = inp.value);
 
       const dupIdx = findDuplicate(newRec, idx);
-      if (dupIdx !== -1) {
-        showDuplicateDialog(newRec, idx, dupIdx);
-      } else {
-        journalRecords[idx] = newRec;
-        saveJournal(); closeModal(); render();
-      }
+      if (dupIdx !== -1) showDuplicateDialog(newRec, idx, dupIdx);
+      else { journalRecords[idx] = newRec; saveJournal(); closeModal(); render(); }
     };
   }
 
@@ -499,7 +474,6 @@
         <div><b>№ ${esc(existing.num)}</b> · ${esc(existing.reg)}</div>
         <div style="font-size:13px;color:var(--text-dim);">Отёл: ${esc(existing.calving)||'—'}</div>
       </div>
-      <div style="font-size:14px;margin-bottom:10px;">Что сделать?</div>
       <div class="modal-actions" style="flex-direction:column;">
         <button type="button" class="btn btn-accent" id="dupSave">Сохранить дубль (★)</button>
         <button type="button" class="btn btn-ghost" id="dupUpdate">Обновить существующую</button>
@@ -570,7 +544,6 @@
           </thead>
           <tbody>
     `;
-
     const filtered = journalRecords
       .map((r, idx) => ({ r, idx }))
       .filter(({ r }) => {
@@ -578,7 +551,6 @@
         if (journalSearchMode === 'c24') return String(r.apts||'').toLowerCase().includes(q);
         return String(r.reg||'').toLowerCase().includes(q);
       });
-
     filtered.forEach(({ r }) => {
       html += `<tr>
         <td class="num">${r.dup ? '<span class="dup-star">★</span>' : ''}${esc(r.num)}</td>
@@ -598,7 +570,6 @@
         <td class="c24">${esc(r.apts)}</td>
       </tr>`;
     });
-
     html += `</tbody></table></div>`;
     app.innerHTML = html;
   }
@@ -607,9 +578,7 @@
     if (localStorage.getItem(JOURNAL_NAME_KEY)) return;
     openModal(`
       <h3>Название журнала</h3>
-      <div style="font-size:14px;color:var(--text-dim);margin-bottom:10px;">
-        Можно задать название один раз (потом изменить нельзя).
-      </div>
+      <div style="font-size:14px;color:var(--text-dim);margin-bottom:10px;">Можно задать название один раз.</div>
       <form>
         <div class="field"><label>Название</label><input type="text" name="name" required value="Журнал осеменения"></div>
         <div class="modal-actions">
@@ -643,7 +612,6 @@
     bindJournalEvents();
   }
 
-  // ---------- Рендер основной среды ----------
   function renderMainCategories(app) {
     const filtered = mainState.categories.filter(c => matchesSearch(c.name));
     let html = `
@@ -776,10 +744,7 @@
     if (!app) return;
 
     document.querySelectorAll('[data-smode]').forEach(btn => {
-      btn.onclick = () => {
-        journalSearchMode = btn.dataset.smode;
-        render();
-      };
+      btn.onclick = () => { journalSearchMode = btn.dataset.smode; render(); };
     });
 
     const btnBack = $('#btnBack');
@@ -790,7 +755,6 @@
         else goCategories();
       };
     }
-
     const btnToTable = $('#btnJournalTableView');
     if (btnToTable) btnToTable.onclick = () => { nav.view = 'journal_table'; render(); };
     const btnToCards = $('#btnJournalCardsView');
@@ -798,7 +762,6 @@
 
     app.onclick = (e) => {
       const t = e.target;
-
       if (mode === 'main') {
         const catOpen = t.closest('[data-cat-open]');
         if (catOpen && !t.closest('button')) { goObjects(catOpen.dataset.catOpen); return; }
@@ -806,21 +769,18 @@
         if (catEdit) { e.stopPropagation(); editCategory(catEdit.dataset.catEdit); return; }
         const catDelete = t.closest('[data-cat-delete]');
         if (catDelete) { e.stopPropagation(); deleteCategory(catDelete.dataset.catDelete); return; }
-
         const objOpen = t.closest('[data-obj-open]');
         if (objOpen && !t.closest('button')) { goTasks(nav.catId, objOpen.dataset.objOpen); return; }
         const objEdit = t.closest('[data-obj-edit]');
         if (objEdit) { e.stopPropagation(); editObject(nav.catId, objEdit.dataset.objEdit); return; }
         const objDelete = t.closest('[data-obj-delete]');
         if (objDelete) { e.stopPropagation(); deleteObject(nav.catId, objDelete.dataset.objDelete); return; }
-
         const taskToggle = t.closest('[data-task-toggle]');
         if (taskToggle) { toggleTaskDone(nav.catId, nav.objId, taskToggle.dataset.taskToggle); return; }
         const taskEdit = t.closest('[data-task-edit]');
         if (taskEdit) { editTask(nav.catId, nav.objId, taskEdit.dataset.taskEdit); return; }
         const taskDelete = t.closest('[data-task-delete]');
         if (taskDelete) { deleteTask(nav.catId, nav.objId, taskDelete.dataset.taskDelete); return; }
-
         const compRestore = t.closest('[data-completed-restore]');
         if (compRestore) { restoreCompleted(compRestore.dataset.completedRestore); return; }
         const compDelete = t.closest('[data-completed-delete]');
@@ -866,7 +826,6 @@
     }
   }
 
-  // ---------- Меню среды ----------
   function openModeMenu() {
     openModal(`
       <div class="hint-modal">
@@ -893,7 +852,6 @@
     });
   }
 
-  // ---------- Подсказка ----------
   function showHintIfNeeded() {
     if (localStorage.getItem(HINT_SHOWN_KEY)) return;
     localStorage.setItem(HINT_SHOWN_KEY, '1');
@@ -910,7 +868,7 @@
     `, () => {});
   }
 
-  // ---------- Долгое нажатие ----------
+  // ---------- Долгое нажатие (исправлено) ----------
   function setupLongPress() {
     let pressTimer = null;
     let startX = 0, startY = 0;
@@ -921,7 +879,8 @@
       if (pressTimer) { clearTimeout(pressTimer); pressTimer = null; }
     }
     function isInteractive(target) {
-      return target.closest('button, a, input, textarea, select, .modal, .modal-backdrop, [role="button"], .task, .record, .item-card, table');
+      // убраны .item-card и table — долгое нажатие теперь работает и в журнале
+      return target.closest('button, a, input, textarea, select, .modal, .modal-backdrop, [role="button"], .task, .record');
     }
 
     document.addEventListener('pointerdown', (e) => {
