@@ -28,7 +28,7 @@
   let ghToken = localStorage.getItem(TOKEN_KEY) || '';
   let viewingOther = null;
   let sortDir = localStorage.getItem(SORT_KEY) || ''; // '' | 'asc' | 'desc'
-  let otherSortDir = null; // временная сортировка для чужого журнала
+  let otherSortDir = null;
   const warnedEmpty = new Set();
   let syncing = false;
 
@@ -169,7 +169,7 @@
       .map(x => x.r);
   }
   function applySortIfNeeded() {
-    if (viewingOther) return; // чужой не трогаем
+    if (viewingOther) return;
     if (!sortDir) return;
     journalRecords = sortRecords(journalRecords, sortDir);
   }
@@ -613,7 +613,7 @@
     }
     const tableBody = $('#journalTableBody');
     if (tableBody) {
-      tableBody.innerHTML = filtered.map(({ r }) => `<tr>
+      tableBody.innerHTML = filtered.map(({ r }) => `<tr data-jrow="1">
         <td class="num">${r.dup ? '<span class="dup-star">★</span>' : ''}${esc(r.num)}</td>
         <td class="c2">${esc(r.reg)}</td>
         <td class="c3">${esc(r.year)}</td>
@@ -708,50 +708,56 @@
     }
   }
 
-  function openJournalEditor(idx) {
-    if (viewingOther) return;
-    const rec = journalRecords[idx]; if (!rec) return;
+  function openJournalEditor(idx, readonly) {
+    const list = viewingOther ? viewingOther.records : journalRecords;
+    const rec = list[idx]; if (!rec) return;
+    const ro = !!readonly || !!viewingOther;
+    const dis = ro ? 'disabled' : '';
     const months = ['январь','февраль','март','апрель','май','июнь','июль','август','сентябрь','октябрь','ноябрь','декабрь'];
     const monthFields = months.map((name, i) => {
       const key = MONTHS[i];
-      return `<div class="field"><label>${name}</label><input data-m="${key}" value="${esc(rec.m && rec.m[key])}"></div>`;
+      return `<div class="field"><label>${name}</label><input ${dis} data-m="${key}" value="${esc(rec.m && rec.m[key])}"></div>`;
     }).join('');
+    const actions = ro
+      ? `<div class="modal-actions"><button type="button" class="btn btn-accent" data-modal-cancel>Закрыть</button></div>`
+      : `<div class="modal-actions">
+           <button type="button" class="btn btn-ghost" data-modal-cancel>Отмена</button>
+           <button type="button" class="btn btn-accent" id="j_save">Сохранить</button>
+         </div>`;
     openModal(`
       <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:14px;">
-        <h3 style="margin:0;">Запись № ${esc(rec.num)}</h3>
-        <button type="button" class="btn btn-icon btn-ghost" id="j_delete" title="Удалить запись" style="color:var(--danger);">🗑</button>
+        <h3 style="margin:0;">${ro ? 'Просмотр' : 'Редактирование'} — № ${esc(rec.num)}</h3>
+        ${ro ? '' : `<button type="button" class="btn btn-icon btn-ghost" id="j_delete" title="Удалить запись" style="color:var(--danger);">🗑</button>`}
       </div>
       <div style="border:1px solid var(--border);border-radius:12px;padding:10px 12px;margin-bottom:12px;">
-        <div class="field"><label>№ п/п</label><input id="j_num" value="${esc(rec.num)}"></div>
-        <div class="field"><label>Рег. номер AITS, кличка</label><input id="j_reg" value="${esc(rec.reg)}"></div>
-        <div class="field"><label>Год рождения</label><input id="j_year" value="${esc(rec.year)}"></div>
-        <div class="field"><label>Дата последнего отёла</label><input id="j_calving" value="${esc(rec.calving)}"></div>
+        <div class="field"><label>№ п/п</label><input ${dis} id="j_num" value="${esc(rec.num)}"></div>
+        <div class="field"><label>Рег. номер AITS, кличка</label><input ${dis} id="j_reg" value="${esc(rec.reg)}"></div>
+        <div class="field"><label>Год рождения</label><input ${dis} id="j_year" value="${esc(rec.year)}"></div>
+        <div class="field"><label>Дата последнего отёла</label><input ${dis} id="j_calving" value="${esc(rec.calving)}"></div>
       </div>
       <div style="border:1px solid var(--border);border-radius:12px;padding:10px 12px;margin-bottom:12px;">
-        <div class="field"><label>Какое по счёту (прошлый год)</label><input id="j_lastCount" value="${esc(rec.lastCount)}"></div>
-        <div class="field"><label>Дата (прошлый год)</label><input id="j_lastDate" value="${esc(rec.lastDate)}"></div>
-        <div class="field"><label>№ быка (прошлый год)</label><input id="j_lastBull" value="${esc(rec.lastBull)}"></div>
+        <div class="field"><label>Какое по счёту (прошлый год)</label><input ${dis} id="j_lastCount" value="${esc(rec.lastCount)}"></div>
+        <div class="field"><label>Дата (прошлый год)</label><input ${dis} id="j_lastDate" value="${esc(rec.lastDate)}"></div>
+        <div class="field"><label>№ быка (прошлый год)</label><input ${dis} id="j_lastBull" value="${esc(rec.lastBull)}"></div>
       </div>
       <div style="border:1px solid var(--border);border-radius:12px;padding:10px 12px;margin-bottom:12px;">
-        <div class="field"><label>№ быка основной</label><input id="j_planMain" value="${esc(rec.planMain)}"></div>
-        <div class="field"><label>№ быка замена</label><input id="j_planSub" value="${esc(rec.planSub)}"></div>
+        <div class="field"><label>№ быка основной</label><input ${dis} id="j_planMain" value="${esc(rec.planMain)}"></div>
+        <div class="field"><label>№ быка замена</label><input ${dis} id="j_planSub" value="${esc(rec.planSub)}"></div>
       </div>
       <div style="border:1px solid var(--border);border-radius:12px;padding:10px 12px;margin-bottom:12px;">
-        <div class="field"><label>Сервис-период, дней</label><input id="j_service" value="${esc(rec.service)}"></div>
-        <div class="field"><label>Ожидаемый отёл</label><input id="j_expect" value="${esc(rec.expect)}"></div>
-        <div class="field"><label>Фактический отёл (аборт)</label><input id="j_fact" value="${esc(rec.fact)}"></div>
-        <div class="field"><label>Лёгкость, пол приплода</label><input id="j_ease" value="${esc(rec.ease)}"></div>
-        <div class="field"><label>Рег. номер в AITS (24)</label><input id="j_apts" value="${esc(rec.apts)}"></div>
+        <div class="field"><label>Сервис-период, дней</label><input ${dis} id="j_service" value="${esc(rec.service)}"></div>
+        <div class="field"><label>Ожидаемый отёл</label><input ${dis} id="j_expect" value="${esc(rec.expect)}"></div>
+        <div class="field"><label>Фактический отёл (аборт)</label><input ${dis} id="j_fact" value="${esc(rec.fact)}"></div>
+        <div class="field"><label>Лёгкость, пол приплода</label><input ${dis} id="j_ease" value="${esc(rec.ease)}"></div>
+        <div class="field"><label>Рег. номер в AITS (24)</label><input ${dis} id="j_apts" value="${esc(rec.apts)}"></div>
       </div>
       <div style="border:1px solid var(--border);border-radius:12px;padding:10px 12px;margin-bottom:12px;">
         <div style="font-size:13px;font-weight:700;color:var(--accent);margin-bottom:8px;">Дата осеменения по месяцам</div>
         <div class="months" style="display:grid;grid-template-columns:repeat(3,1fr);gap:6px;">${monthFields}</div>
       </div>
-      <div class="modal-actions">
-        <button type="button" class="btn btn-ghost" data-modal-cancel>Отмена</button>
-        <button type="button" class="btn btn-accent" id="j_save">Сохранить</button>
-      </div>
+      ${actions}
     `, () => {});
+    if (ro) return;
 
     $('#j_delete').onclick = async () => {
       if (!confirm(`Удалить запись № ${rec.num}?`)) return;
@@ -1254,9 +1260,21 @@
         if (compDelete) { deleteCompleted(compDelete.dataset.completedDelete); return; }
       } else {
         const jEdit = t.closest('[data-jedit]');
-        if (jEdit) { openJournalEditor(Number(jEdit.dataset.jedit)); return; }
+        if (jEdit) { openJournalEditor(Number(jEdit.dataset.jedit), false); return; }
         const jCard = t.closest('[data-jidx]');
-        if (jCard && !t.closest('button')) { if (!viewingOther) openJournalEditor(Number(jCard.dataset.jidx)); return; }
+        if (jCard && !t.closest('button')) {
+          openJournalEditor(Number(jCard.dataset.jidx), !!viewingOther);
+          return;
+        }
+        const jRow = t.closest('[data-jrow]');
+        if (jRow) {
+          const parent = jRow.parentElement;
+          const rowIdx = Array.prototype.indexOf.call(parent.children, jRow);
+          const filtered = getFilteredJournalList();
+          const item = filtered[rowIdx];
+          if (item) openJournalEditor(item.idx, !!viewingOther || false);
+          return;
+        }
       }
     };
 
