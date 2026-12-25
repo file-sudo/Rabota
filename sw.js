@@ -1,4 +1,4 @@
-const CACHE = 'rabota-v25';
+const CACHE = 'rabota-v26';
 const FILES = ['./index.html', './style.css', './script.js', './manifest.json'];
 
 self.addEventListener('install', e => {
