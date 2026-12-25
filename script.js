@@ -581,11 +581,31 @@
     } catch (e) { alert('Ошибка: ' + e.message); }
   }
 
+  // Возвращает отфильтрованный/отсортированный список, сохраняя ИСХОДНЫЙ индекс idx
   function getFilteredJournalList() {
     const q = searchQuery.trim().toLowerCase();
-    const source = viewingOther ? viewingOther.records : journalRecords;
-    const list = viewingOther ? sortRecords(source, otherSortDir) : source;
-    return list.map((r, idx) => ({ r, idx })).filter(({ r }) => {
+    const baseList = viewingOther ? viewingOther.records : journalRecords;
+
+    let items = baseList.map((r, idx) => ({ r, idx }));
+
+    if (viewingOther && otherSortDir) {
+      const dir = otherSortDir === 'desc' ? -1 : 1;
+      items.sort((a, b) => {
+        const ea = isRecordEmpty(a.r), eb = isRecordEmpty(b.r);
+        if (ea && eb) return a.idx - b.idx;
+        if (ea) return 1;
+        if (eb) return -1;
+        const na = parseNum(a.r.num), nb = parseNum(b.r.num);
+        const va = na == null ? null : na, vb = nb == null ? null : nb;
+        if (va == null && vb == null) return a.idx - b.idx;
+        if (va == null) return 1;
+        if (vb == null) return -1;
+        if (va === vb) return a.idx - b.idx;
+        return (va - vb) * dir;
+      });
+    }
+
+    return items.filter(({ r }) => {
       if (!q) return true;
       if (journalSearchMode === 'c24') return String(r.apts||'').toLowerCase().includes(q);
       return String(r.reg||'').toLowerCase().includes(q);
@@ -613,7 +633,7 @@
     }
     const tableBody = $('#journalTableBody');
     if (tableBody) {
-      tableBody.innerHTML = filtered.map(({ r }) => `<tr data-jrow="1">
+      tableBody.innerHTML = filtered.map(({ r, idx }) => `<tr data-jrow="${idx}">
         <td class="num">${r.dup ? '<span class="dup-star">★</span>' : ''}${esc(r.num)}</td>
         <td class="c2">${esc(r.reg)}</td>
         <td class="c3">${esc(r.year)}</td>
@@ -1268,11 +1288,8 @@
         }
         const jRow = t.closest('[data-jrow]');
         if (jRow) {
-          const parent = jRow.parentElement;
-          const rowIdx = Array.prototype.indexOf.call(parent.children, jRow);
-          const filtered = getFilteredJournalList();
-          const item = filtered[rowIdx];
-          if (item) openJournalEditor(item.idx, !!viewingOther || false);
+          const rowIdx = Number(jRow.dataset.jrow);
+          openJournalEditor(rowIdx, !!viewingOther);
           return;
         }
       }
