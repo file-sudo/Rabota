@@ -156,7 +156,7 @@
   },
   {
     "num": "7",
-    "reg": "",
+    "reg": "876876",
     "year": "",
     "calving": "",
     "lastCount": "",
@@ -164,6 +164,11 @@
     "lastBull": "",
     "planMain": "",
     "planSub": "",
+    "service": "",
+    "expect": "",
+    "fact": "",
+    "ease": "",
+    "apts": "",
     "m": {
       "jan": "",
       "feb": "",
@@ -175,14 +180,9 @@
       "aug": "",
       "sep": "",
       "oct": "",
-      "nov": "",
+      "nov": "25",
       "dec": ""
     },
-    "service": "",
-    "expect": "",
-    "fact": "",
-    "ease": "",
-    "apts": "",
     "dup": false
   },
   {
