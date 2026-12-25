@@ -9,11 +9,6 @@
     "lastBull": "",
     "planMain": "",
     "planSub": "",
-    "service": "",
-    "expect": "",
-    "fact": "",
-    "ease": "",
-    "apts": "",
     "m": {
       "jan": "",
       "feb": "",
@@ -28,6 +23,11 @@
       "nov": "",
       "dec": ""
     },
+    "service": "",
+    "expect": "",
+    "fact": "",
+    "ease": "",
+    "apts": "",
     "dup": false
   },
   {
@@ -40,6 +40,11 @@
     "lastBull": "",
     "planMain": "",
     "planSub": "",
+    "service": "",
+    "expect": "",
+    "fact": "",
+    "ease": "",
+    "apts": "",
     "m": {
       "jan": "",
       "feb": "",
@@ -54,15 +59,10 @@
       "nov": "",
       "dec": ""
     },
-    "service": "",
-    "expect": "",
-    "fact": "",
-    "ease": "",
-    "apts": "",
     "dup": false
   },
   {
-    "num": "5",
+    "num": "3",
     "reg": "",
     "year": "",
     "calving": "",
@@ -71,11 +71,6 @@
     "lastBull": "",
     "planMain": "",
     "planSub": "",
-    "service": "",
-    "expect": "",
-    "fact": "",
-    "ease": "",
-    "apts": "",
     "m": {
       "jan": "",
       "feb": "",
@@ -90,6 +85,11 @@
       "nov": "",
       "dec": ""
     },
+    "service": "",
+    "expect": "",
+    "fact": "",
+    "ease": "",
+    "apts": "",
     "dup": false
   },
   {
