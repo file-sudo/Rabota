@@ -590,14 +590,19 @@
   },
   {
     "num": "21",
-    "reg": "",
-    "year": "",
-    "calving": "",
-    "lastCount": "",
+    "reg": "90083/1",
+    "year": "2022",
+    "calving": "13.12.26",
+    "lastCount": "1",
     "lastDate": "",
     "lastBull": "",
     "planMain": "",
     "planSub": "",
+    "service": "",
+    "expect": "",
+    "fact": "",
+    "ease": "",
+    "apts": "",
     "m": {
       "jan": "",
       "feb": "",
@@ -612,11 +617,6 @@
       "nov": "",
       "dec": ""
     },
-    "service": "",
-    "expect": "",
-    "fact": "",
-    "ease": "",
-    "apts": "",
     "dup": false
   },
   {
