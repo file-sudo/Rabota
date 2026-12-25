@@ -10,7 +10,7 @@
     "planMain": "",
     "planSub": "",
     "service": "",
-    "expect": "13.09.2027",
+    "expect": "05.10.2027",
     "fact": "",
     "ease": "",
     "apts": "",
@@ -26,7 +26,7 @@
       "sep": "",
       "oct": "",
       "nov": "",
-      "dec": "6"
+      "dec": "29"
     },
     "dup": false
   },
@@ -102,8 +102,13 @@
     "lastBull": "",
     "planMain": "",
     "planSub": "",
+    "service": "",
+    "expect": "01.11.2026",
+    "fact": "",
+    "ease": "",
+    "apts": "",
     "m": {
-      "jan": "",
+      "jan": "25",
       "feb": "",
       "mar": "",
       "apr": "",
@@ -116,11 +121,6 @@
       "nov": "",
       "dec": ""
     },
-    "service": "",
-    "expect": "",
-    "fact": "",
-    "ease": "",
-    "apts": "",
     "dup": false
   },
   {
