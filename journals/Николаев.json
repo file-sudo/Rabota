@@ -2,7 +2,7 @@
   {
     "num": "1",
     "reg": "443",
-    "year": "",
+    "year": "2019",
     "calving": "",
     "lastCount": "",
     "lastDate": "",
@@ -10,12 +10,12 @@
     "planMain": "",
     "planSub": "",
     "service": "",
-    "expect": "",
+    "expect": "08.10.2026",
     "fact": "",
     "ease": "",
     "apts": "",
     "m": {
-      "jan": "01",
+      "jan": "01 СТ",
       "feb": "",
       "mar": "",
       "apr": "",
