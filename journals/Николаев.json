@@ -32,7 +32,7 @@
   },
   {
     "num": "2",
-    "reg": "",
+    "reg": "4435",
     "year": "",
     "calving": "",
     "lastCount": "",
@@ -40,6 +40,11 @@
     "lastBull": "",
     "planMain": "",
     "planSub": "",
+    "service": "",
+    "expect": "",
+    "fact": "",
+    "ease": "",
+    "apts": "",
     "m": {
       "jan": "",
       "feb": "",
@@ -54,11 +59,6 @@
       "nov": "",
       "dec": ""
     },
-    "service": "",
-    "expect": "",
-    "fact": "",
-    "ease": "",
-    "apts": "",
     "dup": false
   },
   {
