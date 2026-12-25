@@ -385,3 +385,12 @@ body.test-mode.journal-blue { --stripe: #4f8cff; }
   opacity: 1;
   transform: translateX(-50%) translateY(0);
 }
+
+/* ---------- Анимация синхронизации ---------- */
+@keyframes spinSync {
+  from { transform: rotate(0deg); }
+  to   { transform: rotate(360deg); }
+}
+#btnSync.spin {
+  animation: spinSync 0.9s linear infinite;
+}
