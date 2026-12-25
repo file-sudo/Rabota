@@ -465,15 +465,20 @@
     "dup": false
   },
   {
-    "num": "14",
-    "reg": "",
-    "year": "",
-    "calving": "",
-    "lastCount": "",
-    "lastDate": "",
-    "lastBull": "",
-    "planMain": "",
+    "num": "17.",
+    "reg": "35984/5",
+    "year": "2021",
+    "calving": "13.01.26",
+    "lastCount": "3",
+    "lastDate": "7.07.26",
+    "lastBull": "809",
+    "planMain": "Н/ст брак агалактия",
     "planSub": "",
+    "service": "",
+    "expect": "",
+    "fact": "",
+    "ease": "",
+    "apts": "",
     "m": {
       "jan": "",
       "feb": "",
@@ -488,11 +493,6 @@
       "nov": "",
       "dec": ""
     },
-    "service": "",
-    "expect": "",
-    "fact": "",
-    "ease": "",
-    "apts": "",
     "dup": false
   },
   {
