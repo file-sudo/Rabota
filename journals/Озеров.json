@@ -31,7 +31,7 @@
     "dup": false
   },
   {
-    "num": "2",
+    "num": "",
     "reg": "",
     "year": "",
     "calving": "",
@@ -40,6 +40,11 @@
     "lastBull": "",
     "planMain": "",
     "planSub": "",
+    "service": "",
+    "expect": "",
+    "fact": "",
+    "ease": "",
+    "apts": "",
     "m": {
       "jan": "",
       "feb": "",
@@ -54,12 +59,38 @@
       "nov": "",
       "dec": ""
     },
+    "dup": false
+  },
+  {
+    "num": "",
+    "reg": "",
+    "year": "",
+    "calving": "",
+    "lastCount": "",
+    "lastDate": "",
+    "lastBull": "",
+    "planMain": "",
+    "planSub": "",
     "service": "",
     "expect": "",
     "fact": "",
     "ease": "",
     "apts": "",
-    "dup": false
+    "m": {
+      "jan": "",
+      "feb": "",
+      "mar": "",
+      "apr": "",
+      "may": "",
+      "jun": "",
+      "jul": "",
+      "aug": "",
+      "sep": "",
+      "oct": "",
+      "nov": "",
+      "dec": ""
+    },
+    "dup": true
   },
   {
     "num": "",
@@ -121,37 +152,6 @@
       "nov": "",
       "dec": ""
     },
-    "dup": true
-  },
-  {
-    "num": "3",
-    "reg": "",
-    "year": "",
-    "calving": "",
-    "lastCount": "",
-    "lastDate": "",
-    "lastBull": "",
-    "planMain": "",
-    "planSub": "",
-    "m": {
-      "jan": "",
-      "feb": "",
-      "mar": "",
-      "apr": "",
-      "may": "",
-      "jun": "",
-      "jul": "",
-      "aug": "",
-      "sep": "",
-      "oct": "",
-      "nov": "",
-      "dec": ""
-    },
-    "service": "",
-    "expect": "",
-    "fact": "",
-    "ease": "",
-    "apts": "",
     "dup": false
   },
   {
