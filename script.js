@@ -12,6 +12,7 @@
   const USER_KEY = 'mini_todo_user';
   const TOKEN_KEY = 'mini_todo_gh_token';
   const UPDATES_SEEN_KEY = 'mini_todo_updates_seen';
+  const SORT_KEY = 'mini_todo_sort';
 
   const GH_OWNER = 'file-sudo';
   const GH_REPO = 'Rabota';
@@ -26,6 +27,7 @@
   let currentUser = localStorage.getItem(USER_KEY) || '';
   let ghToken = localStorage.getItem(TOKEN_KEY) || '';
   let viewingOther = null;
+  let sortDir = localStorage.getItem(SORT_KEY) || ''; // '' | 'asc' | 'desc'
 
   const $ = (sel, root = document) => root.querySelector(sel);
   const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
@@ -97,9 +99,21 @@
     return localStorage.getItem(JOURNAL_NAME_KEY) || 'Журнал осеменения';
   }
 
-  // Авто-перенумерация (№ п/п идёт подряд 1, 2, 3…)
-  function renumberJournal() {
-    journalRecords.forEach((r, i) => { r.num = String(i + 1); });
+  // ---------- Сортировка по номеру ----------
+  function parseNum(n) {
+    const m = String(n == null ? '' : n).replace(',', '.').match(/-?\d+(\.\d+)?/);
+    return m ? parseFloat(m[0]) : null;
+  }
+  function applySortIfNeeded() {
+    if (!sortDir) return;
+    const dir = sortDir === 'desc' ? -1 : 1;
+    journalRecords.sort((a, b) => {
+      const na = parseNum(a.num), nb = parseNum(b.num);
+      if (na == null && nb == null) return 0;
+      if (na == null) return 1;
+      if (nb == null) return -1;
+      return (na - nb) * dir;
+    });
   }
 
   // ---------- GitHub ----------
@@ -664,7 +678,6 @@
     $('#j_delete').onclick = async () => {
       if (!confirm(`Удалить запись № ${rec.num}?`)) return;
       journalRecords.splice(idx, 1);
-      renumberJournal();
       saveJournal(); closeModal(); render();
       if (ghToken && currentUser) { try { await ghSaveFile(currentUser, journalRecords); } catch(e) {} }
     };
@@ -720,7 +733,6 @@
     $('#dupSave').onclick = async () => {
       newRec.dup = true;
       journalRecords.splice(currentIdx + 1, 0, newRec);
-      renumberJournal();
       saveJournal(); closeModal(); render();
       if (ghToken && currentUser) { try { await ghSaveFile(currentUser, journalRecords); } catch(e) {} }
     };
@@ -733,7 +745,6 @@
     $('#dupDelete').onclick = async () => {
       journalRecords.splice(dupIdx, 1);
       journalRecords.splice(dupIdx, 0, newRec);
-      renumberJournal();
       saveJournal(); closeModal(); render();
       if (ghToken && currentUser) { try { await ghSaveFile(currentUser, journalRecords); } catch(e) {} }
     };
@@ -744,6 +755,7 @@
     if (!currentUser || !ghToken) { renderLoginBox(app); return; }
     let html = `
       <div class="topbar" id="swipeBar">
+        <button class="btn btn-icon btn-ghost" id="btnSort" title="Сортировка по номеру">${sortDir === 'desc' ? '↓' : '↑'}</button>
         <div class="title">${esc(viewingOther ? ('Журнал: ' + viewingOther.name) : getJournalName())}</div>
         <button class="btn btn-icon btn-ghost" id="btnOtherJournal" title="Чужой журнал">👥</button>
         <button class="btn btn-icon btn-ghost" id="btnJournalCardsView" title="Карточки">☰</button>
@@ -1066,6 +1078,17 @@
     const btnToCards = $('#btnJournalCardsView');
     if (btnToCards) btnToCards.onclick = () => { nav.view = 'categories'; render(); };
 
+    const btnSort = $('#btnSort');
+    if (btnSort) btnSort.onclick = () => {
+      if (sortDir === 'asc') sortDir = 'desc';
+      else sortDir = 'asc';
+      localStorage.setItem(SORT_KEY, sortDir);
+      applySortIfNeeded();
+      saveJournal();
+      render();
+      if (ghToken && currentUser) { ghSaveFile(currentUser, journalRecords).catch(()=>{}); }
+    };
+
     const btnUpdates = $('#btnUpdates');
     if (btnUpdates) btnUpdates.onclick = openInfoMenu;
 
@@ -1124,7 +1147,6 @@
         } else {
           const startNum = journalRecords.length + 1;
           journalRecords.push(createEmptyRecord(startNum));
-          renumberJournal();
           saveJournal(); render();
           if (ghToken && currentUser) { try { await ghSaveFile(currentUser, journalRecords); } catch(e) {} }
         }
