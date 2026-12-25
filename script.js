@@ -1145,10 +1145,32 @@
           else if (nav.view === 'objects') addObject(nav.catId);
           else if (nav.view === 'tasks') addTask(nav.catId, nav.objId);
         } else {
-          const startNum = journalRecords.length + 1;
-          journalRecords.push(createEmptyRecord(startNum));
-          saveJournal(); render();
-          if (ghToken && currentUser) { try { await ghSaveFile(currentUser, journalRecords); } catch(e) {} }
+          openModal(`
+            <h3>Новая карточка</h3>
+            <form>
+              <div class="field"><label>№ п/п</label><input type="text" name="num" required autocomplete="off" inputmode="numeric" placeholder="Введите номер"></div>
+              <div class="modal-actions">
+                <button type="button" class="btn btn-ghost" data-modal-cancel>Отмена</button>
+                <button type="submit" class="btn btn-accent" data-modal-submit>Добавить</button>
+              </div>
+            </form>`, async (d) => {
+            const num = (d.num || '').trim();
+            if (!num) return;
+
+            const rec = createEmptyRecord(num);
+            const dupIdx = findDuplicate(rec, -1);
+
+            if (dupIdx !== -1) {
+              closeModal();
+              showDuplicateDialog(rec, journalRecords.length, dupIdx);
+              return;
+            }
+
+            journalRecords.push(rec);
+            applySortIfNeeded();
+            saveJournal(); closeModal(); render();
+            if (ghToken && currentUser) { try { await ghSaveFile(currentUser, journalRecords); } catch(e) {} }
+          });
         }
       };
     }
