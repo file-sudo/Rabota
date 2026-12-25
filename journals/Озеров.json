@@ -745,14 +745,19 @@
   },
   {
     "num": "27",
-    "reg": "",
-    "year": "",
-    "calving": "",
+    "reg": "90512/8",
+    "year": "2024",
+    "calving": "11.11.26",
     "lastCount": "",
     "lastDate": "",
     "lastBull": "",
     "planMain": "",
     "planSub": "",
+    "service": "",
+    "expect": "",
+    "fact": "",
+    "ease": "",
+    "apts": "",
     "m": {
       "jan": "",
       "feb": "",
@@ -767,11 +772,6 @@
       "nov": "",
       "dec": ""
     },
-    "service": "",
-    "expect": "",
-    "fact": "",
-    "ease": "",
-    "apts": "",
     "dup": false
   },
   {
