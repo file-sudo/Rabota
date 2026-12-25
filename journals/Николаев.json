@@ -90,7 +90,7 @@
       "nov": "",
       "dec": ""
     },
-    "dup": true
+    "dup": false
   },
   {
     "num": "3",
@@ -153,6 +153,37 @@
     "ease": "",
     "apts": "",
     "dup": false
+  },
+  {
+    "num": "3",
+    "reg": "",
+    "year": "",
+    "calving": "",
+    "lastCount": "",
+    "lastDate": "",
+    "lastBull": "",
+    "planMain": "",
+    "planSub": "",
+    "service": "",
+    "expect": "",
+    "fact": "",
+    "ease": "",
+    "apts": "",
+    "m": {
+      "jan": "",
+      "feb": "",
+      "mar": "",
+      "apr": "",
+      "may": "",
+      "jun": "",
+      "jul": "",
+      "aug": "",
+      "sep": "",
+      "oct": "",
+      "nov": "",
+      "dec": ""
+    },
+    "dup": true
   },
   {
     "num": "5",
