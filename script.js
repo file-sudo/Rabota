@@ -97,6 +97,11 @@
     return localStorage.getItem(JOURNAL_NAME_KEY) || 'Журнал осеменения';
   }
 
+  // Авто-перенумерация (№ п/п идёт подряд 1, 2, 3…)
+  function renumberJournal() {
+    journalRecords.forEach((r, i) => { r.num = String(i + 1); });
+  }
+
   // ---------- GitHub ----------
   function ghHeaders() {
     return {
@@ -620,7 +625,10 @@
       return `<div class="field"><label>${name}</label><input data-m="${key}" value="${esc(rec.m && rec.m[key])}"></div>`;
     }).join('');
     openModal(`
-      <h3>Запись № ${esc(rec.num)}</h3>
+      <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:14px;">
+        <h3 style="margin:0;">Запись № ${esc(rec.num)}</h3>
+        <button type="button" class="btn btn-icon btn-ghost" id="j_delete" title="Удалить запись" style="color:var(--danger);">🗑</button>
+      </div>
       <div style="border:1px solid var(--border);border-radius:12px;padding:10px 12px;margin-bottom:12px;">
         <div class="field"><label>№ п/п</label><input id="j_num" value="${esc(rec.num)}"></div>
         <div class="field"><label>Рег. номер AITS, кличка</label><input id="j_reg" value="${esc(rec.reg)}"></div>
@@ -652,6 +660,14 @@
         <button type="button" class="btn btn-accent" id="j_save">Сохранить</button>
       </div>
     `, () => {});
+
+    $('#j_delete').onclick = async () => {
+      if (!confirm(`Удалить запись № ${rec.num}?`)) return;
+      journalRecords.splice(idx, 1);
+      renumberJournal();
+      saveJournal(); closeModal(); render();
+      if (ghToken && currentUser) { try { await ghSaveFile(currentUser, journalRecords); } catch(e) {} }
+    };
 
     $('#j_save').onclick = async () => {
       const newRec = {
@@ -704,6 +720,7 @@
     $('#dupSave').onclick = async () => {
       newRec.dup = true;
       journalRecords.splice(currentIdx + 1, 0, newRec);
+      renumberJournal();
       saveJournal(); closeModal(); render();
       if (ghToken && currentUser) { try { await ghSaveFile(currentUser, journalRecords); } catch(e) {} }
     };
@@ -716,6 +733,7 @@
     $('#dupDelete').onclick = async () => {
       journalRecords.splice(dupIdx, 1);
       journalRecords.splice(dupIdx, 0, newRec);
+      renumberJournal();
       saveJournal(); closeModal(); render();
       if (ghToken && currentUser) { try { await ghSaveFile(currentUser, journalRecords); } catch(e) {} }
     };
@@ -987,7 +1005,6 @@
       const dy = e.changedTouches[0].clientY - touchStartY;
       if (Math.abs(dx) < 60 || Math.abs(dy) > 60) { touchTarget = null; return; }
 
-      // Свайп по верхней панели — смена среды
       if (touchTarget.closest('#swipeBar')) {
         if (dx < 0 && mode === 'main') switchMode('test');
         else if (dx > 0 && mode === 'test') switchMode('main');
@@ -995,7 +1012,6 @@
         return;
       }
 
-      // Внутри основной среды (середина/низ) — шаг назад
       if (mode === 'main') {
         if (nav.view === 'tasks') { goObjects(nav.catId); return; }
         if (nav.view === 'objects') { goCategories(); return; }
@@ -1108,6 +1124,7 @@
         } else {
           const startNum = journalRecords.length + 1;
           journalRecords.push(createEmptyRecord(startNum));
+          renumberJournal();
           saveJournal(); render();
           if (ghToken && currentUser) { try { await ghSaveFile(currentUser, journalRecords); } catch(e) {} }
         }
