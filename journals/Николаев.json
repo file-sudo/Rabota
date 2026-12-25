@@ -10,7 +10,7 @@
     "planMain": "",
     "planSub": "",
     "service": "",
-    "expect": "02.04.2027",
+    "expect": "13.09.2027",
     "fact": "",
     "ease": "",
     "apts": "",
@@ -26,7 +26,7 @@
       "sep": "",
       "oct": "",
       "nov": "",
-      "dec": ""
+      "dec": "6"
     },
     "dup": false
   },
