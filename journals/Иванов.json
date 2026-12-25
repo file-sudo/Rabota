@@ -157,7 +157,7 @@
   {
     "num": "7",
     "reg": "876876",
-    "year": "",
+    "year": "2019",
     "calving": "",
     "lastCount": "",
     "lastDate": "",
@@ -170,7 +170,7 @@
     "ease": "",
     "apts": "",
     "m": {
-      "jan": "",
+      "jan": "31",
       "feb": "",
       "mar": "",
       "apr": "",
@@ -180,7 +180,7 @@
       "aug": "",
       "sep": "",
       "oct": "",
-      "nov": "25",
+      "nov": "",
       "dec": ""
     },
     "dup": false
