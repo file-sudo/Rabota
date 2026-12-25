@@ -683,14 +683,19 @@
   },
   {
     "num": "24",
-    "reg": "",
-    "year": "",
-    "calving": "",
-    "lastCount": "",
-    "lastDate": "",
-    "lastBull": "",
-    "planMain": "",
+    "reg": "17667/8",
+    "year": "2019",
+    "calving": "22.11.25",
+    "lastCount": "2",
+    "lastDate": "17.04.26",
+    "lastBull": "211",
+    "planMain": "Ст",
     "planSub": "",
+    "service": "",
+    "expect": "22.01.26",
+    "fact": "",
+    "ease": "",
+    "apts": "",
     "m": {
       "jan": "",
       "feb": "",
@@ -705,11 +710,6 @@
       "nov": "",
       "dec": ""
     },
-    "service": "",
-    "expect": "",
-    "fact": "",
-    "ease": "",
-    "apts": "",
     "dup": false
   },
   {
