@@ -28,6 +28,7 @@
   let ghToken = localStorage.getItem(TOKEN_KEY) || '';
   let viewingOther = null;
   let sortDir = localStorage.getItem(SORT_KEY) || ''; // '' | 'asc' | 'desc'
+  const warnedEmpty = new Set(); // на сессию: индексы/номера карточек, о пустоте которых уже предупредили
 
   const $ = (sel, root = document) => root.querySelector(sel);
   const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
@@ -51,6 +52,31 @@
     if (!yyyymmdd) return '';
     const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(yyyymmdd);
     return m ? `${m[3]}.${m[2]}.${m[1]}` : '';
+  }
+
+  // ---------- Тосты ----------
+  let toastQueue = [];
+  let toastBusy = false;
+  function showToast(text) {
+    toastQueue.push(text);
+    if (!toastBusy) processToastQueue();
+  }
+  function processToastQueue() {
+    if (toastQueue.length === 0) { toastBusy = false; return; }
+    toastBusy = true;
+    const text = toastQueue.shift();
+    let el = $('#toast');
+    if (!el) {
+      el = document.createElement('div');
+      el.id = 'toast';
+      document.body.appendChild(el);
+    }
+    el.textContent = text;
+    el.classList.add('show');
+    setTimeout(() => {
+      el.classList.remove('show');
+      setTimeout(processToastQueue, 200);
+    }, 1500);
   }
 
   // ---------- Хранилище ----------
@@ -99,21 +125,49 @@
     return localStorage.getItem(JOURNAL_NAME_KEY) || 'Журнал осеменения';
   }
 
+  // ---------- Пустота / заполненность ----------
+  function isRecordEmpty(r) {
+    if (!r) return true;
+    const fields = ['num','reg','year','calving','lastCount','lastDate','lastBull','planMain','planSub','service','expect','fact','ease','apts'];
+    for (const f of fields) if (String(r[f] || '').trim() !== '') return false;
+    if (r.m && typeof r.m === 'object') {
+      for (const k of MONTHS) if (String(r.m[k] || '').trim() !== '') return false;
+    }
+    return true;
+  }
+  function hasAnyFilledCard() {
+    const list = viewingOther ? viewingOther.records : journalRecords;
+    return list.some(r => !isRecordEmpty(r));
+  }
+
   // ---------- Сортировка по номеру ----------
   function parseNum(n) {
     const m = String(n == null ? '' : n).replace(',', '.').match(/-?\d+(\.\d+)?/);
     return m ? parseFloat(m[0]) : null;
   }
+  function sortRecords(list) {
+    if (!sortDir) return list;
+    const dir = sortDir === 'desc' ? -1 : 1;
+    return list
+      .map((r, i) => ({ r, i }))
+      .sort((a, b) => {
+        const ea = isRecordEmpty(a.r), eb = isRecordEmpty(b.r);
+        if (ea && eb) return a.i - b.i;       // пустые — в конец, порядок сохраняется
+        if (ea) return 1;
+        if (eb) return -1;
+        const na = parseNum(a.r.num), nb = parseNum(b.r.num);
+        const va = na == null ? null : na, vb = nb == null ? null : nb;
+        if (va == null && vb == null) return a.i - b.i;
+        if (va == null) return 1;             // без номера — в конец
+        if (vb == null) return -1;
+        if (va === vb) return a.i - b.i;      // дубли — стабильно
+        return (va - vb) * dir;
+      })
+      .map(x => x.r);
+  }
   function applySortIfNeeded() {
     if (!sortDir) return;
-    const dir = sortDir === 'desc' ? -1 : 1;
-    journalRecords.sort((a, b) => {
-      const na = parseNum(a.num), nb = parseNum(b.num);
-      if (na == null && nb == null) return 0;
-      if (na == null) return 1;
-      if (nb == null) return -1;
-      return (na - nb) * dir;
-    });
+    journalRecords = sortRecords(journalRecords);
   }
 
   // ---------- GitHub ----------
@@ -565,12 +619,20 @@
   }
 
   // ---------- Журнал: карточки ----------
+  function sortIcon() {
+    if (sortDir === 'asc') return '↑';
+    if (sortDir === 'desc') return '↓';
+    return '⇅';
+  }
+
   function renderJournalCards(app) {
     if (!currentUser || !ghToken) { renderLoginBox(app); return; }
+    const showSort = !viewingOther && hasAnyFilledCard();
     let html = `
       <div class="topbar" id="swipeBar">
         <div class="title">${esc(viewingOther ? ('Журнал: ' + viewingOther.name) : getJournalName())}</div>
         <button class="btn btn-icon btn-ghost" id="btnOtherJournal" title="Чужой журнал">👥</button>
+        ${showSort ? `<button class="btn btn-icon btn-ghost" id="btnSort" title="Сортировка по номеру">${sortIcon()}</button>` : ''}
         <button class="btn btn-icon btn-ghost" id="btnSync" title="Синхронизировать">🔄</button>
         <button class="btn btn-icon btn-ghost" id="btnJournalTableView" title="Таблица">▦</button>
       </div>
@@ -683,6 +745,7 @@
     };
 
     $('#j_save').onclick = async () => {
+      const oldNum = String(rec.num || '').trim();
       const newRec = {
         num: ($('#j_num').value||'').trim(),
         reg: ($('#j_reg').value||'').trim(),
@@ -704,16 +767,53 @@
       document.querySelectorAll('[data-m]').forEach(inp => newRec.m[inp.dataset.m] = inp.value);
 
       const dupIdx = findDuplicate(newRec, idx);
-      if (dupIdx !== -1) showDuplicateDialog(newRec, idx, dupIdx);
-      else {
-        journalRecords[idx] = newRec;
+      const finishSave = async (targetIdx, replace) => {
+        if (replace) journalRecords[targetIdx] = newRec;
+        else journalRecords.splice(targetIdx, 0, newRec);
+        const wasEmpty = isRecordEmpty(rec);
+        const nowEmpty = isRecordEmpty(newRec);
+        const numChanged = oldNum !== String(newRec.num || '').trim();
+        // сортировка при включённом режиме и (смена номера или стало пусто)
+        if (sortDir && (numChanged || nowEmpty)) {
+          journalRecords = sortRecords(journalRecords);
+          showToast(sortDir === 'desc' ? 'Отсортировано по убыванию' : 'Отсортировано по возрастанию');
+        }
+        // предупреждение о пустой карточке
+        if (nowEmpty && (!wasEmpty || !warnedEmpty.has('warned'))) {
+          // показываем один раз за сессию для каждой пустой карточки
+        }
         saveJournal(); closeModal(); render();
         if (ghToken && currentUser) { try { await ghSaveFile(currentUser, journalRecords); } catch(e) {} }
+      };
+
+      if (dupIdx !== -1) {
+        showDuplicateDialog(newRec, idx, dupIdx, oldNum);
+      } else {
+        await finishSave(idx, true);
       }
     };
   }
 
-  function showDuplicateDialog(newRec, currentIdx, dupIdx) {
+  // Упрощённая обработка сохранения с дублями и пустыми
+  async function saveEditedRecord(newRec, idx, oldNum, wasEmpty) {
+    const nowEmpty = isRecordEmpty(newRec);
+    const numChanged = String(oldNum || '').trim() !== String(newRec.num || '').trim();
+    const dupIdx = findDuplicate(newRec, idx);
+    if (dupIdx !== -1) { showDuplicateDialog(newRec, idx, dupIdx, oldNum); return; }
+    journalRecords[idx] = newRec;
+    if (sortDir && (numChanged || nowEmpty)) {
+      journalRecords = sortRecords(journalRecords);
+      showToast(sortDir === 'desc' ? 'Отсортировано по убыванию' : 'Отсортировано по возрастанию');
+    }
+    if (nowEmpty && !wasEmpty && !warnedEmpty.has(idx)) {
+      warnedEmpty.add(idx);
+      showToast('Карточка пустая — перемещена в конец');
+    }
+    saveJournal(); closeModal(); render();
+    if (ghToken && currentUser) { try { await ghSaveFile(currentUser, journalRecords); } catch(e) {} }
+  }
+
+  function showDuplicateDialog(newRec, currentIdx, dupIdx, oldNum) {
     const existing = journalRecords[dupIdx];
     openModal(`
       <h3>⚠ Найдено совпадение</h3>
@@ -733,18 +833,30 @@
     $('#dupSave').onclick = async () => {
       newRec.dup = true;
       journalRecords.splice(currentIdx + 1, 0, newRec);
+      if (sortDir) {
+        journalRecords = sortRecords(journalRecords);
+        showToast(sortDir === 'desc' ? 'Отсортировано по убыванию' : 'Отсортировано по возрастанию');
+      }
       saveJournal(); closeModal(); render();
       if (ghToken && currentUser) { try { await ghSaveFile(currentUser, journalRecords); } catch(e) {} }
     };
     $('#dupUpdate').onclick = async () => {
       if (!confirm('Все данные существующей записи будут перезаписаны. Продолжить?')) return;
       journalRecords[dupIdx] = newRec;
+      if (sortDir) {
+        journalRecords = sortRecords(journalRecords);
+        showToast(sortDir === 'desc' ? 'Отсортировано по убыванию' : 'Отсортировано по возрастанию');
+      }
       saveJournal(); closeModal(); render();
       if (ghToken && currentUser) { try { await ghSaveFile(currentUser, journalRecords); } catch(e) {} }
     };
     $('#dupDelete').onclick = async () => {
       journalRecords.splice(dupIdx, 1);
       journalRecords.splice(dupIdx, 0, newRec);
+      if (sortDir) {
+        journalRecords = sortRecords(journalRecords);
+        showToast(sortDir === 'desc' ? 'Отсортировано по убыванию' : 'Отсортировано по возрастанию');
+      }
       saveJournal(); closeModal(); render();
       if (ghToken && currentUser) { try { await ghSaveFile(currentUser, journalRecords); } catch(e) {} }
     };
@@ -753,11 +865,13 @@
   // ---------- Журнал: таблица ----------
   function renderJournalTable(app) {
     if (!currentUser || !ghToken) { renderLoginBox(app); return; }
+    const showSort = !viewingOther && hasAnyFilledCard();
     let html = `
       <div class="topbar" id="swipeBar">
-        <button class="btn btn-icon btn-ghost" id="btnSort" title="Сортировка по номеру">${sortDir === 'desc' ? '↓' : '↑'}</button>
         <div class="title">${esc(viewingOther ? ('Журнал: ' + viewingOther.name) : getJournalName())}</div>
         <button class="btn btn-icon btn-ghost" id="btnOtherJournal" title="Чужой журнал">👥</button>
+        ${showSort ? `<button class="btn btn-icon btn-ghost" id="btnSort" title="Сортировка по номеру">${sortIcon()}</button>` : ''}
+        <button class="btn btn-icon btn-ghost" id="btnSync" title="Синхронизировать">🔄</button>
         <button class="btn btn-icon btn-ghost" id="btnJournalCardsView" title="Карточки">☰</button>
       </div>
     `;
@@ -1079,13 +1193,15 @@
     if (btnToCards) btnToCards.onclick = () => { nav.view = 'categories'; render(); };
 
     const btnSort = $('#btnSort');
-    if (btnSort) btnSort.onclick = () => {
-      if (sortDir === 'asc') sortDir = 'desc';
+    if (btnSort) btnSort.onclick = async () => {
+      if (sortDir === '') sortDir = 'asc';
+      else if (sortDir === 'asc') sortDir = 'desc';
       else sortDir = 'asc';
       localStorage.setItem(SORT_KEY, sortDir);
       applySortIfNeeded();
       saveJournal();
       render();
+      showToast(sortDir === 'desc' ? 'Отсортировано по убыванию' : 'Отсортировано по возрастанию');
       if (ghToken && currentUser) { ghSaveFile(currentUser, journalRecords).catch(()=>{}); }
     };
 
@@ -1162,12 +1278,15 @@
 
             if (dupIdx !== -1) {
               closeModal();
-              showDuplicateDialog(rec, journalRecords.length, dupIdx);
+              showDuplicateDialog(rec, journalRecords.length, dupIdx, '');
               return;
             }
 
             journalRecords.push(rec);
-            applySortIfNeeded();
+            if (sortDir) {
+              journalRecords = sortRecords(journalRecords);
+              showToast(sortDir === 'desc' ? 'Отсортировано по убыванию' : 'Отсортировано по возрастанию');
+            }
             saveJournal(); closeModal(); render();
             if (ghToken && currentUser) { try { await ghSaveFile(currentUser, journalRecords); } catch(e) {} }
           });
