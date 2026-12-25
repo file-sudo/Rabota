@@ -434,15 +434,20 @@
     "dup": false
   },
   {
-    "num": "13",
-    "reg": "",
-    "year": "",
-    "calving": "",
-    "lastCount": "",
-    "lastDate": "",
-    "lastBull": "",
-    "planMain": "",
+    "num": "16.",
+    "reg": "12844/3",
+    "year": "2020",
+    "calving": "08.02.26",
+    "lastCount": "3",
+    "lastDate": "25.08.26",
+    "lastBull": "484",
+    "planMain": "Ст",
     "planSub": "",
+    "service": "",
+    "expect": "01.05.27",
+    "fact": "",
+    "ease": "",
+    "apts": "",
     "m": {
       "jan": "",
       "feb": "",
@@ -457,11 +462,6 @@
       "nov": "",
       "dec": ""
     },
-    "service": "",
-    "expect": "",
-    "fact": "",
-    "ease": "",
-    "apts": "",
     "dup": false
   },
   {
