@@ -403,15 +403,20 @@
     "dup": false
   },
   {
-    "num": "12",
-    "reg": "",
-    "year": "",
-    "calving": "",
-    "lastCount": "",
-    "lastDate": "",
-    "lastBull": "",
+    "num": "15.",
+    "reg": "90656/1....9455",
+    "year": "2022",
+    "calving": "19.06.26",
+    "lastCount": "2",
+    "lastDate": "05.11.26",
+    "lastBull": "425",
     "planMain": "",
     "planSub": "",
+    "service": "",
+    "expect": "",
+    "fact": "",
+    "ease": "",
+    "apts": "",
     "m": {
       "jan": "",
       "feb": "",
@@ -426,11 +431,6 @@
       "nov": "",
       "dec": ""
     },
-    "service": "",
-    "expect": "",
-    "fact": "",
-    "ease": "",
-    "apts": "",
     "dup": false
   },
   {
