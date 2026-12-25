@@ -125,7 +125,7 @@
   },
   {
     "num": "6",
-    "reg": "",
+    "reg": "345673456",
     "year": "",
     "calving": "",
     "lastCount": "",
@@ -133,6 +133,11 @@
     "lastBull": "",
     "planMain": "",
     "planSub": "",
+    "service": "",
+    "expect": "",
+    "fact": "",
+    "ease": "",
+    "apts": "",
     "m": {
       "jan": "",
       "feb": "",
@@ -147,11 +152,6 @@
       "nov": "",
       "dec": ""
     },
-    "service": "",
-    "expect": "",
-    "fact": "",
-    "ease": "",
-    "apts": "",
     "dup": false
   },
   {
