@@ -32,7 +32,7 @@
   },
   {
     "num": "3",
-    "reg": "",
+    "reg": "123",
     "year": "",
     "calving": "",
     "lastCount": "",
@@ -40,8 +40,13 @@
     "lastBull": "",
     "planMain": "",
     "planSub": "",
+    "service": "",
+    "expect": "",
+    "fact": "",
+    "ease": "",
+    "apts": "",
     "m": {
-      "jan": "",
+      "jan": "01.01.2027",
       "feb": "",
       "mar": "",
       "apr": "",
@@ -54,11 +59,6 @@
       "nov": "",
       "dec": ""
     },
-    "service": "",
-    "expect": "",
-    "fact": "",
-    "ease": "",
-    "apts": "",
     "dup": false
   },
   {
@@ -125,7 +125,7 @@
   },
   {
     "num": "6",
-    "reg": "345673456",
+    "reg": "",
     "year": "",
     "calving": "",
     "lastCount": "",
@@ -133,11 +133,6 @@
     "lastBull": "",
     "planMain": "",
     "planSub": "",
-    "service": "",
-    "expect": "",
-    "fact": "",
-    "ease": "",
-    "apts": "",
     "m": {
       "jan": "",
       "feb": "",
@@ -152,6 +147,11 @@
       "nov": "",
       "dec": ""
     },
+    "service": "",
+    "expect": "",
+    "fact": "",
+    "ease": "",
+    "apts": "",
     "dup": false
   },
   {
