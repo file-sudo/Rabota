@@ -217,15 +217,20 @@
     "dup": false
   },
   {
-    "num": "6",
-    "reg": "",
-    "year": "",
-    "calving": "",
-    "lastCount": "",
-    "lastDate": "",
-    "lastBull": "",
+    "num": "9-",
+    "reg": "89853/6",
+    "year": "2023",
+    "calving": "25.03.26",
+    "lastCount": "3",
+    "lastDate": "25.09.26",
+    "lastBull": "809",
     "planMain": "",
     "planSub": "",
+    "service": "",
+    "expect": "",
+    "fact": "",
+    "ease": "",
+    "apts": "",
     "m": {
       "jan": "",
       "feb": "",
@@ -240,11 +245,6 @@
       "nov": "",
       "dec": ""
     },
-    "service": "",
-    "expect": "",
-    "fact": "",
-    "ease": "",
-    "apts": "",
     "dup": false
   },
   {
