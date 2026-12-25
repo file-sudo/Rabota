@@ -56,6 +56,48 @@
     return m ? `${m[3]}.${m[2]}.${m[1]}` : '';
   }
 
+  // ---------- Расчёт ожидаемого отёла ----------
+  // Берём самую позднюю дату из полей m (месяцы), игнорируя буквы (СТ и т.п.),
+  // прибавляем 9 месяцев и 7 дней, возвращаем в формате ДД.ММ.ГГГГ.
+  function calcExpectedFromMonths(m) {
+    if (!m || typeof m !== 'object') return '';
+    const now = new Date();
+    const baseYear = now.getFullYear();
+    let best = null; // { year, monthIndex (0..11), day }
+
+    for (let mi = 0; mi < MONTHS.length; mi++) {
+      const raw = String(m[MONTHS[mi]] || '');
+      if (!raw) continue;
+      // Все числа в поле (1, 15, 20 / 01 / 01 СТ и т.п.)
+      const nums = raw.match(/\d+/g);
+      if (!nums || !nums.length) continue;
+      // Последнее число — обновлённая дата в этом месяце
+      let day = parseInt(nums[nums.length - 1], 10);
+      if (!day || day < 1) continue;
+      // Ограничиваем число дней в месяце
+      const maxDay = new Date(baseYear, mi + 1, 0).getDate();
+      if (day > maxDay) day = maxDay;
+
+      const candidate = { year: baseYear, monthIndex: mi, day };
+      if (!best || (candidate.monthIndex > best.monthIndex) ||
+          (candidate.monthIndex === best.monthIndex && candidate.day > best.day)) {
+        best = candidate;
+      }
+    }
+
+    if (!best) return '';
+
+    // + 9 месяцев и + 7 дней
+    const d = new Date(best.year, best.monthIndex, best.day);
+    d.setDate(d.getDate() + 7);
+    d.setMonth(d.getMonth() + 9);
+
+    const dd = String(d.getDate()).padStart(2,'0');
+    const mm = String(d.getMonth()+1).padStart(2,'0');
+    const yyyy = d.getFullYear();
+    return `${dd}.${mm}.${yyyy}`;
+  }
+
   // ---------- Тосты ----------
   let toastQueue = [];
   let toastBusy = false;
@@ -581,7 +623,6 @@
     } catch (e) { alert('Ошибка: ' + e.message); }
   }
 
-  // Возвращает отфильтрованный/отсортированный список, сохраняя ИСХОДНЫЙ индекс idx
   function getFilteredJournalList() {
     const q = searchQuery.trim().toLowerCase();
     const baseList = viewingOther ? viewingOther.records : journalRecords;
@@ -808,6 +849,10 @@
         dup: rec.dup || false
       };
       document.querySelectorAll('[data-m]').forEach(inp => newRec.m[inp.dataset.m] = inp.value);
+
+      // Автоматический расчёт ожидаемого отёла по месяцам (9 мес + 7 дней)
+      const autoExpect = calcExpectedFromMonths(newRec.m);
+      if (autoExpect) newRec.expect = autoExpect;
 
       const dupIdx = findDuplicate(newRec, idx);
       if (dupIdx !== -1) {
