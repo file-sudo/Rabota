@@ -341,15 +341,20 @@
     "dup": false
   },
   {
-    "num": "10",
-    "reg": "",
-    "year": "",
-    "calving": "",
-    "lastCount": "",
-    "lastDate": "",
-    "lastBull": "",
-    "planMain": "",
+    "num": "13.",
+    "reg": "13065/9",
+    "year": "2022",
+    "calving": "26.03.26",
+    "lastCount": "1",
+    "lastDate": "07.05.26",
+    "lastBull": "507",
+    "planMain": "Ст",
     "planSub": "",
+    "service": "",
+    "expect": "11.02.27",
+    "fact": "",
+    "ease": "",
+    "apts": "",
     "m": {
       "jan": "",
       "feb": "",
@@ -364,11 +369,6 @@
       "nov": "",
       "dec": ""
     },
-    "service": "",
-    "expect": "",
-    "fact": "",
-    "ease": "",
-    "apts": "",
     "dup": false
   },
   {
