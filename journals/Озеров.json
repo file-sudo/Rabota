@@ -652,14 +652,19 @@
   },
   {
     "num": "23",
-    "reg": "",
-    "year": "",
-    "calving": "",
-    "lastCount": "",
-    "lastDate": "",
-    "lastBull": "",
+    "reg": "64385/8",
+    "year": "2017",
+    "calving": "07.03.26",
+    "lastCount": "5",
+    "lastDate": "02.09.26",
+    "lastBull": "809",
     "planMain": "",
     "planSub": "",
+    "service": "",
+    "expect": "",
+    "fact": "",
+    "ease": "",
+    "apts": "",
     "m": {
       "jan": "",
       "feb": "",
@@ -674,11 +679,6 @@
       "nov": "",
       "dec": ""
     },
-    "service": "",
-    "expect": "",
-    "fact": "",
-    "ease": "",
-    "apts": "",
     "dup": false
   },
   {
