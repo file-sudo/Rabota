@@ -1,5 +1,5 @@
 /* =========================================================
-   РАБОТА — style.css (с темами и нижней панелью)
+   РАБОТА — style.css (только журнал + темы)
    ========================================================= */
 
 :root {
@@ -18,17 +18,9 @@
   --border: rgba(255,255,255,.06);
   --radius: 14px;
   --shadow: 0 4px 14px rgba(0,0,0,.35);
-  --stripe: #8b6cff;
-  --page-glow: rgba(139,108,255,.10);
-  --table-bg: #211d2b;
-  --table-head: #30283f;
-  --table-text: #f1eefc;
-  --table-border: rgba(255,255,255,.16);
-  --control-bg: #1d1a26;
-  --nav-shadow: 0 10px 30px rgba(0,0,0,.45);
+  --stripe: #4f8cff;
 }
 
-/* Тема: синий/голубой (палитра со скрина) */
 body[data-theme="blue"] {
   --bg: #0A1931;
   --card: #13294a;
@@ -40,16 +32,8 @@ body[data-theme="blue"] {
   --accent-soft: rgba(74,127,167,.22);
   --border: rgba(179,207,229,.15);
   --stripe: #4A7FA7;
-  --page-glow: rgba(74,127,167,.13);
-  --table-bg: #10233f;
-  --table-head: #1A3D63;
-  --table-text: #F6FAFD;
-  --table-border: rgba(179,207,229,.22);
-  --control-bg: #0d1e36;
-  --nav-shadow: 0 10px 30px rgba(0,8,24,.5);
 }
 
-/* Тема: тёмная + красный (Pinterest-стиль) */
 body[data-theme="crimson"] {
   --bg: #0e0d10;
   --card: #1a181d;
@@ -61,13 +45,6 @@ body[data-theme="crimson"] {
   --accent-soft: rgba(230,0,35,.2);
   --border: rgba(255,255,255,.07);
   --stripe: #e60023;
-  --page-glow: rgba(230,0,35,.10);
-  --table-bg: #171316;
-  --table-head: #302027;
-  --table-text: #f6f4f8;
-  --table-border: rgba(255,255,255,.14);
-  --control-bg: #131114;
-  --nav-shadow: 0 10px 30px rgba(0,0,0,.55);
 }
 
 * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
@@ -84,7 +61,6 @@ body {
 }
 input, textarea, [contenteditable="true"] { -webkit-user-select: text; user-select: text; }
 
-/* Полоска среды */
 .test-stripe {
   position: fixed; top: 0; left: 0; right: 0; height: 5px;
   background: var(--stripe); z-index: 100; display: none;
@@ -129,22 +105,6 @@ body.test-mode { padding-top: 5px; }
 .item-card .item-sub { color: var(--text-dim); font-size: 13px; margin-top: 2px; }
 .item-card .actions { display: flex; gap: 6px; flex: 0 0 auto; }
 
-.task { display: flex; align-items: flex-start; gap: 12px; padding: 12px 0; border-bottom: 1px solid var(--border); }
-.task:last-child { border-bottom: 0; }
-.task .body { flex: 1; min-width: 0; }
-.task .name { font-weight: 600; word-break: break-word; }
-.task.done .name { text-decoration: line-through; color: var(--text-dim); }
-.task .note { color: var(--text-dim); font-size: 13px; margin-top: 2px; word-break: break-word; }
-.task .task-actions { display: flex; gap: 4px; flex: 0 0 auto; }
-
-.check {
-  width: 24px; height: 24px; border-radius: 50%; border: 2px solid var(--text-dim);
-  display: inline-flex; align-items: center; justify-content: center;
-  color: transparent; font-size: 14px; font-weight: 700; flex: 0 0 auto;
-  cursor: pointer; transition: all .15s ease; user-select: none; margin-top: 1px;
-}
-.check.done { border-color: var(--success); background: var(--success); color: #0f1f17; }
-
 .badge {
   display: inline-block; padding: 2px 8px; border-radius: 999px;
   font-size: 12px; font-weight: 700; background: var(--accent-soft); color: var(--accent); white-space: nowrap;
@@ -188,9 +148,6 @@ body.test-mode { padding-top: 5px; }
 .modal-actions { display: flex; gap: 8px; margin-top: 14px; }
 .modal-actions .btn { flex: 1; }
 
-.hint-modal .hint-text { font-size: 15px; line-height: 1.5; color: var(--text); margin-bottom: 14px; }
-.hint-modal .hint-text strong { color: var(--accent); }
-
 .search-wrap { margin-bottom: 12px; }
 .search-wrap input {
   width: 100%; background: var(--card); border: 1px solid var(--border);
@@ -233,15 +190,14 @@ body.test-mode { padding-top: 5px; }
   border-radius: 12px; padding: 11px 14px; color: var(--text); font: inherit; outline: none;
 }
 .journal-search input:focus { border-color: var(--accent); }
-.journal-search-mode { display: flex; gap: 8px; margin-bottom: 10px; }
-.journal-search-mode .btn { flex: 1; }
-.journal-search-mode .btn.active { background: linear-gradient(135deg,var(--accent-2),var(--accent)); color: #fff; }
+.journal-tools { display: flex; gap: 8px; margin-bottom: 10px; flex-wrap: wrap; }
+.journal-tools .btn { flex: 1; min-width: 80px; }
+.journal-tools .btn.active { background: linear-gradient(135deg,var(--accent-2),var(--accent)); color: #fff; }
 .dup-star { color: #ffcf33; font-weight: 700; margin-right: 2px; }
 
 .login-box { background: var(--card); border-radius: var(--radius); padding: 16px; margin-bottom: 12px; box-shadow: var(--shadow); }
 .login-box h3 { margin: 0 0 10px; font-size: 18px; }
 .login-box .hint { font-size: 13px; color: var(--text-dim); margin-bottom: 12px; line-height: 1.4; }
-.sync-btn { background: linear-gradient(135deg,var(--accent-2),var(--accent)); color: #fff; border: 0; border-radius: 10px; padding: 9px 12px; font: inherit; font-weight: 600; cursor: pointer; }
 .sync-notice {
   background: rgba(79,140,255,.15); border: 1px solid rgba(79,140,255,.4);
   border-radius: 12px; padding: 10px 12px; margin-bottom: 10px; font-size: 14px;
@@ -249,7 +205,25 @@ body.test-mode { padding-top: 5px; }
 }
 .sync-notice .btn { padding: 6px 10px; min-height: 32px; font-size: 13px; }
 
-/* ---------- Нижняя навигационная панель ---------- */
+/* ---------- Сводка ---------- */
+.summary {
+  display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 10px;
+}
+.summary .box {
+  background: var(--card); border-radius: 12px; padding: 10px 8px; text-align: center;
+  border: 1px solid var(--border);
+}
+.summary .box .v { font-size: 20px; font-weight: 800; }
+.summary .box .l { font-size: 11px; color: var(--text-dim); margin-top: 2px; }
+.summary .box.warn .v { color: var(--danger); }
+.summary .box.ok .v { color: var(--success); }
+
+.card.overdue { border: 1px solid var(--danger); }
+.card.overdue .item-title::after {
+  content: ' ⚠'; color: var(--danger);
+}
+
+/* ---------- Нижняя панель ---------- */
 .bottom-nav {
   position: fixed; left: 50%; transform: translateX(-50%);
   bottom: 14px; width: calc(100% - 28px); max-width: 492px;
@@ -260,8 +234,8 @@ body.test-mode { padding-top: 5px; }
 }
 .bottom-nav .nav-item {
   display: flex; flex-direction: column; align-items: center; gap: 3px;
-  color: var(--text-dim); font-size: 11px; padding: 6px 10px; border-radius: 18px;
-  background: none; border: 0; font-family: inherit; cursor: pointer; min-width: 56px;
+  color: var(--text-dim); font-size: 10.5px; padding: 6px 6px; border-radius: 18px;
+  background: none; border: 0; font-family: inherit; cursor: pointer; min-width: 52px;
 }
 .bottom-nav .nav-item .ic { font-size: 18px; line-height: 1; }
 .bottom-nav .nav-item.active {
@@ -285,156 +259,10 @@ body.test-mode { padding-top: 5px; }
 @media print {
   body { background: #fff !important; color: #000 !important; padding: 0 !important; font-size: 13pt; }
   .test-stripe, .splash, .bottom-nav { display: none !important; }
-  .topbar, .fab, .modal-backdrop, .search-wrap, .btn, .actions, .chev, .check, .no-print, .item-card, #app { display: none !important; }
+  .topbar, .fab, .modal-backdrop, .search-wrap, .btn, .actions, .no-print, .item-card, #app { display: none !important; }
   #printArea { display: block !important; }
   .wrap { max-width: none; padding: 0; margin: 0; }
   .card { background: #fff !important; color: #000 !important; box-shadow: none !important; border: 1px solid #ccc !important; padding: 10px 12px !important; page-break-inside: avoid; }
-  .card h3, .item-title, .task .name { color: #000 !important; font-weight: 700; }
-  .card .sub, .item-sub, .task .note { color: #444 !important; }
-  .task { border-bottom: 1px solid #ddd !important; }
-  .badge { border: 1px solid #999 !important; background: #fff !important; color: #000 !important; }
   .print-title { display: block !important; font-size: 20pt; font-weight: 700; margin-bottom: 10pt; }
 }
 .print-title { display: none; }
-
-
-/* =========================================================
-   ПОЛНОЦЕННЫЕ ЦВЕТОВЫЕ ТЕМЫ — единая палитра всех экранов
-   ========================================================= */
-html, body { background-color: var(--bg); color: var(--text); }
-body {
-  background-image: radial-gradient(ellipse at 50% -18%, var(--page-glow), transparent 58%);
-  transition: background-color .22s ease, color .22s ease;
-}
-#app, .wrap, .topbar { color: var(--text); }
-.topbar { background: var(--bg); }
-.card, .login-box, .modal, .bottom-nav, .search-wrap input,
-.journal-search input, .field input, .field textarea, .field select {
-  color: var(--text);
-  border-color: var(--border);
-}
-.card, .login-box, .modal, .bottom-nav { background-color: var(--card); }
-.btn-ghost { background: var(--card); color: var(--text); border-color: var(--border); }
-.field input, .field textarea, .field select { background: var(--control-bg); }
-.search-wrap input, .journal-search input { background: var(--card); }
-.sync-notice {
-  background: var(--accent-soft);
-  border-color: var(--accent);
-  color: var(--text);
-}
-.bottom-nav { box-shadow: var(--nav-shadow); }
-.bottom-nav .nav-item { color: var(--text-dim); }
-.bottom-nav .nav-item.active { color: #fff; }
-.modal-backdrop { background: rgba(0,0,0,.68); }
-.splash { background: var(--bg); }
-.splash-logo { box-shadow: 0 6px 24px var(--accent-soft); }
-
-/* Электронный журнал тоже следует выбранной теме, а не остаётся бежевым. */
-.journal-table {
-  background: var(--table-bg);
-  color: var(--table-text);
-}
-.journal-table th, .journal-table td { border-color: var(--table-border); }
-.journal-table thead th {
-  background: var(--table-head);
-  color: var(--table-text);
-}
-.journal-table thead th .n { color: var(--text-dim); }
-.journal-table td input { color: var(--table-text); }
-.journal-table td input:focus { background: var(--accent-soft); }
-
-/* Системные элементы формы и выделение также согласованы с темой. */
-input, textarea, select, button { accent-color: var(--accent); }
-::selection { background: var(--accent); color: #fff; }
-button:focus-visible, input:focus-visible, textarea:focus-visible,
-select:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-@media (prefers-reduced-motion: reduce) {
-  *, *::before, *::after { transition-duration: .01ms !important; animation-duration: .01ms !important; }
-}
-
-
-/* =========================================================
-   RABOTA v31 — ПОЛНЫЙ ВИЗУАЛЬНЫЙ РЕДИЗАЙН
-   Только оформление: существующие действия и разметка сохранены.
-   ========================================================= */
-:root {
-  --radius: 20px;
-  --shadow: 0 12px 32px rgba(0,0,0,.24);
-  --nav-shadow: 0 16px 42px rgba(0,0,0,.42);
-}
-html { scroll-behavior: smooth; }
-body {
-  letter-spacing: .005em;
-  background-image: radial-gradient(ellipse at 50% -12%, var(--page-glow), transparent 62%);
-}
-.wrap { max-width: 620px; padding: 18px 17px calc(124px + env(safe-area-inset-bottom)); }
-.topbar {
-  position: relative; top: auto; margin: 0 -2px 18px; padding: 12px 2px 14px;
-  background: transparent; gap: 10px;
-}
-.topbar .title { font-size: clamp(23px, 6vw, 29px); font-weight: 800; letter-spacing: -.045em; white-space: normal; line-height: 1.12; }
-.btn { min-height: 44px; border-radius: 14px; padding: 11px 15px; font-size: 14px; font-weight: 700; }
-.btn-icon { min-width: 42px; min-height: 42px; border-radius: 14px; padding: 8px; }
-.btn-accent { box-shadow: 0 7px 18px var(--accent-soft); }
-.btn-ghost { background: color-mix(in srgb, var(--card) 86%, transparent); }
-.card, .login-box {
-  border: 1px solid var(--border); border-radius: 20px; padding: 17px 17px;
-  box-shadow: var(--shadow); backdrop-filter: blur(12px);
-}
-.item-card { min-height: 82px; gap: 14px; margin-bottom: 12px; padding: 17px; }
-.item-card .item-title { font-size: 17px; font-weight: 760; letter-spacing: -.02em; line-height: 1.25; }
-.item-card .item-sub { font-size: 12px; margin-top: 6px; }
-.item-card .actions { gap: 7px; }
-.item-card .actions .btn { min-width: 39px; min-height: 39px; }
-.task { padding: 15px 0; gap: 13px; }
-.task .name { font-size: 15px; line-height: 1.35; }
-.task .note { line-height: 1.45; margin-top: 5px; }
-.check { width: 26px; height: 26px; border-width: 2px; }
-.search-wrap, .journal-search { margin: 0 0 16px; }
-.search-wrap input, .journal-search input {
-  min-height: 52px; border-radius: 17px; padding: 13px 17px; font-size: 15px;
-  border: 1px solid var(--border); box-shadow: inset 0 1px 0 rgba(255,255,255,.025);
-}
-.search-wrap input:focus, .journal-search input:focus { box-shadow: 0 0 0 3px var(--accent-soft); }
-.empty { border: 1px dashed var(--border); border-radius: 20px; margin-top: 16px; padding: 42px 18px; background: color-mix(in srgb, var(--card) 55%, transparent); }
-.field { margin-bottom: 15px; }
-.field label { font-size: 12px; letter-spacing: .035em; text-transform: uppercase; }
-.field input, .field textarea, .field select { min-height: 48px; border-radius: 14px; padding: 12px 14px; }
-.modal-backdrop { align-items: flex-end; padding: 12px; }
-.modal { border: 1px solid var(--border); border-radius: 26px; max-width: 620px; padding: 23px 19px calc(22px + env(safe-area-inset-bottom)); box-shadow: 0 -18px 55px rgba(0,0,0,.42); }
-.modal h3 { font-size: 22px; letter-spacing: -.035em; }
-.modal-actions { gap: 10px; }
-.fab { width: 60px; height: 60px; right: max(20px, calc((100vw - 620px)/2 + 20px)); bottom: calc(106px + env(safe-area-inset-bottom)); font-size: 30px; box-shadow: 0 12px 28px var(--accent-soft), 0 5px 15px rgba(0,0,0,.3); }
-.bottom-nav {
-  bottom: max(12px, env(safe-area-inset-bottom)); width: calc(100% - 24px); max-width: 590px;
-  padding: 8px; border-radius: 23px; border: 1px solid color-mix(in srgb, var(--text) 10%, transparent);
-  background: color-mix(in srgb, var(--card) 88%, transparent); backdrop-filter: blur(22px) saturate(1.35);
-  box-shadow: var(--nav-shadow); gap: 3px;
-}
-.bottom-nav .nav-item { flex: 1; min-width: 0; min-height: 55px; padding: 7px 3px; border-radius: 17px; gap: 4px; font-size: 10px; font-weight: 650; letter-spacing: -.015em; }
-.bottom-nav .nav-item .ic { font-size: 19px; line-height: 1.1; }
-.bottom-nav .nav-item.active { box-shadow: 0 5px 15px var(--accent-soft); }
-.sync-notice { border-radius: 16px; padding: 12px 14px; margin-bottom: 14px; }
-.journal-search-mode { gap: 8px; margin-bottom: 12px; }
-.journal-search-mode .btn { flex: 1; min-width: 0; padding: 10px 8px; font-size: 12px; }
-.item-card:active, .btn:active, .nav-item:active { transform: scale(.975); }
-.card, .item-card, .btn, .bottom-nav { transition: transform .16s ease, background-color .2s ease, border-color .2s ease, box-shadow .2s ease; }
-/* Журнал-таблица остаётся широкой и прокручиваемой, но выглядит как рабочая сетка. */
-.journal-wrap { border: 1px solid var(--table-border); border-radius: 15px; overflow: auto; box-shadow: var(--shadow); }
-.journal-table { font-size: 12px; }
-.journal-table th, .journal-table td { padding: 7px 6px; }
-.journal-table thead th { position: sticky; top: 0; z-index: 1; }
-.journal-table td { height: 36px; }
-@media (min-width: 700px) {
-  .wrap { padding-top: 26px; }
-  .topbar { margin-bottom: 22px; }
-  .item-card:hover { transform: translateY(-2px); border-color: var(--accent); }
-}
-@media (max-width: 380px) {
-  .wrap { padding-left: 12px; padding-right: 12px; }
-  .bottom-nav .nav-item { font-size: 9px; }
-  .bottom-nav .nav-item .ic { font-size: 18px; }
-  .item-card { padding: 14px; }
-  .item-card .actions { gap: 4px; }
-}
-@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
