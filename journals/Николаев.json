@@ -308,5 +308,36 @@
     "ease": "",
     "apts": "",
     "dup": false
+  },
+  {
+    "num": "11",
+    "reg": "",
+    "year": "",
+    "calving": "",
+    "lastCount": "",
+    "lastDate": "",
+    "lastBull": "",
+    "planMain": "",
+    "planSub": "",
+    "m": {
+      "jan": "",
+      "feb": "",
+      "mar": "",
+      "apr": "",
+      "may": "",
+      "jun": "",
+      "jul": "",
+      "aug": "",
+      "sep": "",
+      "oct": "",
+      "nov": "",
+      "dec": ""
+    },
+    "service": "",
+    "expect": "",
+    "fact": "",
+    "ease": "",
+    "apts": "",
+    "dup": false
   }
 ]
