@@ -1,5 +1,5 @@
 /* =========================================================
-   РАБОТА — script.js (только журнал, v29)
+   РАБОТА — script.js (журнал, оптимизация, v30)
    ========================================================= */
 
 (function () {
@@ -10,31 +10,46 @@
   const USER_KEY = 'mini_todo_user';
   const TOKEN_KEY = 'mini_todo_gh_token';
   const UPDATES_SEEN_KEY = 'mini_todo_updates_seen';
+  const UPDATES_TS_KEY = 'mini_todo_updates_ts';
   const SORT_KEY = 'mini_todo_sort';
   const SORT_DATE_KEY = 'mini_todo_sort_date';
   const THEME_KEY = 'mini_todo_theme';
-  const APP_VERSION = '2.9';
+  const APP_VERSION = '3.0';
 
   const GH_OWNER = 'file-sudo';
   const GH_REPO = 'Rabota';
   const GH_BRANCH = 'main';
 
   let journalRecords = [];
-  let view = 'cards'; // cards | table | users
+  let view = 'cards';
   let searchQuery = '';
   let currentUser = localStorage.getItem(USER_KEY) || '';
   let ghToken = localStorage.getItem(TOKEN_KEY) || '';
   let viewingOther = null;
-  let sortDir = localStorage.getItem(SORT_KEY) || '';          // по номеру
-  let sortDate = localStorage.getItem(SORT_DATE_KEY) || '';    // 'calving' | 'expect'
-  let filterMonth = '';                                         // '01'..'12' или ''
+  let sortDir = localStorage.getItem(SORT_KEY) || '';
+  let sortDate = localStorage.getItem(SORT_DATE_KEY) || '';
+  let filterMonth = '';
   let theme = localStorage.getItem(THEME_KEY) || 'default';
+
+  // Кэш отфильтрованного/отсортированного списка
+  let listCache = null;
+  let listCacheKey = '';
 
   const $ = (sel, root = document) => root.querySelector(sel);
   const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
   const MONTHS = ['jan','feb','mar','apr','may','jun','jul','aug','sep','oct','nov','dec'];
   const ROWS_PER_PAGE = 17;
 
+  // ---------- Дебаунс ----------
+  function debounce(fn, ms) {
+    let t;
+    return function (...args) {
+      clearTimeout(t);
+      t = setTimeout(() => fn.apply(this, args), ms);
+    };
+  }
+
+  // ---------- Утилиты ----------
   function esc(str) {
     if (str == null) return '';
     return String(str).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;');
@@ -68,7 +83,7 @@
     applyTheme();
   }
 
-  // ---------- Хранилище ----------
+  // ---------- Хранилище (с дебаунсом записи) ----------
   function createEmptyRecord(num) {
     return {
       num: String(num), reg: '', year: '', calving: '',
@@ -90,8 +105,12 @@
     journalRecords = [];
     for (let i = 1; i <= ROWS_PER_PAGE; i++) journalRecords.push(createEmptyRecord(i));
   }
-  function saveJournal() {
+  const saveJournalDebounced = debounce(() => {
     try { localStorage.setItem(STORAGE_JOURNAL, JSON.stringify(journalRecords)); } catch (e) {}
+  }, 300);
+  function saveJournal() {
+    saveJournalDebounced();
+    invalidateListCache();
   }
   function getJournalName() {
     return localStorage.getItem(JOURNAL_NAME_KEY) || 'Журнал осеменения';
@@ -155,6 +174,13 @@
     if (!res.ok) throw new Error('GitHub save: ' + res.status);
     return true;
   }
+  // Батч-сохранение в GitHub (дебаунс 1.5 с)
+  const syncToGithubDebounced = debounce(async () => {
+    if (!ghToken || !currentUser || viewingOther) return;
+    try { await ghSaveFile(currentUser, journalRecords); } catch (e) {}
+  }, 1500);
+  function syncToGithub() { syncToGithubDebounced(); }
+
   async function ghGetUsersList() {
     if (!ghToken) throw new Error('Нет цифрового ключа');
     const url = `https://api.github.com/repos/${GH_OWNER}/${GH_REPO}/contents/journals?ref=${GH_BRANCH}`;
@@ -205,24 +231,6 @@
     $('#modalContent').innerHTML = '';
     modalSubmitHandler = null;
   }
-  $('#modalBackdrop').addEventListener('click', (e) => {
-    if (e.target.id === 'modalBackdrop') closeModal();
-  });
-  document.addEventListener('click', (e) => {
-    const cancelBtn = e.target.closest('[data-modal-cancel]');
-    if (cancelBtn) { e.preventDefault(); closeModal(); return; }
-    const submitBtn = e.target.closest('[data-modal-submit]');
-    if (submitBtn) {
-      e.preventDefault();
-      const form = submitBtn.closest('form') || $('#modalContent form');
-      if (form && modalSubmitHandler) {
-        const fd = new FormData(form);
-        const obj = {};
-        for (const [k, v] of fd.entries()) obj[k] = v;
-        modalSubmitHandler(obj);
-      }
-    }
-  });
 
   // ---------- Синхронизация ----------
   async function syncJournalNow() {
@@ -231,7 +239,7 @@
       const meta = await ghGetFile(currentUser);
       if (meta.exists && Array.isArray(meta.data)) {
         journalRecords = meta.data;
-        saveJournal(); applySort(); render();
+        saveJournal(); applySort(); invalidateListCache(); render();
       } else {
         await ghSaveFile(currentUser, journalRecords);
       }
@@ -244,11 +252,14 @@
       if (!meta.exists) { alert('Журнал пользователя «' + name + '» не найден'); return; }
       viewingOther = { name, records: meta.data || [] };
       view = 'cards';
+      invalidateListCache();
       render();
     } catch (e) { alert('Ошибка: ' + e.message); }
   }
 
-  // ---------- Фильтр / поиск ----------
+  // ---------- Фильтр / поиск / кэш ----------
+  function invalidateListCache() { listCache = null; listCacheKey = ''; }
+
   function isOverdue(r) {
     if (r.fact && String(r.fact).trim()) return false;
     const d = daysFromToday(r.expect);
@@ -263,22 +274,30 @@
     return r.m && String(r.m[monthKey] || '').trim() !== '';
   }
   function getFilteredJournalList() {
+    const key = [searchQuery, filterMonth, viewingOther ? viewingOther.name : '', journalRecords.length].join('|');
+    if (listCache && listCacheKey === key) return listCache;
+
     const q = searchQuery.trim().toLowerCase();
     const list = viewingOther ? viewingOther.records : journalRecords;
-    return list.map((r, idx) => ({ r, idx })).filter(({ r }) => {
+    const result = list.map((r, idx) => ({ r, idx })).filter(({ r }) => {
       if (filterMonth && !monthHasDate(r, filterMonth)) return false;
       if (!q) return true;
       return String(r.num || '').toLowerCase().includes(q)
           || String(r.reg || '').toLowerCase().includes(q);
     });
+    listCache = result;
+    listCacheKey = key;
+    return result;
   }
 
-  // ---------- Сводка ----------
   function buildSummary(list) {
-    const total = list.length;
-    const withService = list.filter(r => String(r.service || '').trim() !== '').length;
-    const overdue = list.filter(isOverdue).length;
-    const soon = list.filter(isSoon).length;
+    let total = list.length, withService = 0, overdue = 0, soon = 0;
+    for (let i = 0; i < list.length; i++) {
+      const r = list[i];
+      if (String(r.service || '').trim() !== '') withService++;
+      if (isOverdue(r)) overdue++;
+      if (isSoon(r)) soon++;
+    }
     return { total, withService, overdue, soon };
   }
 
@@ -305,29 +324,33 @@
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   }
 
-  // ---------- Журнал: карточки ----------
+  // ---------- Список карточек / таблицы ----------
   function updateJournalListContainer() {
     const filtered = getFilteredJournalList();
     const cardsContainer = $('#journalCardsList');
     if (cardsContainer) {
-      if (filtered.length === 0) cardsContainer.innerHTML = `<div class="empty">Нет записей</div>`;
-      else {
-        cardsContainer.innerHTML = filtered.map(({ r, idx }) => `
-          <div class="card item-card ${isOverdue(r) ? 'overdue' : ''}" data-jidx="${idx}">
-            <div class="item-body">
-              <div class="item-title">${r.dup ? '<span class="dup-star">★</span>' : ''}№ ${esc(r.num)} · ${esc(r.reg) || '—'}</div>
-              <div class="item-sub">Отёл: ${esc(r.calving)||'—'} · Сервис: ${esc(r.service)||'—'} дн.${r.expect ? ' · Ожид.: ' + esc(r.expect) : ''}</div>
-            </div>
-            <div class="actions">
-              ${viewingOther ? '' : `<button class="btn btn-icon btn-ghost" data-jedit="${idx}">✎</button>`}
-            </div>
-          </div>`).join('');
-      }
+      if (filtered.length === 0) { cardsContainer.innerHTML = `<div class="empty">Нет записей</div>`; return; }
+      const frag = document.createDocumentFragment();
+      const tmp = document.createElement('div');
+      tmp.innerHTML = filtered.map(({ r, idx }) => `
+        <div class="card item-card ${isOverdue(r) ? 'overdue' : ''}" data-jidx="${idx}">
+          <div class="item-body">
+            <div class="item-title">${r.dup ? '<span class="dup-star">★</span>' : ''}№ ${esc(r.num)} · ${esc(r.reg) || '—'}</div>
+            <div class="item-sub">Отёл: ${esc(r.calving)||'—'} · Сервис: ${esc(r.service)||'—'} дн.${r.expect ? ' · Ожид.: ' + esc(r.expect) : ''}</div>
+          </div>
+          <div class="actions">
+            ${viewingOther ? '' : `<button class="btn btn-icon btn-ghost" data-jedit="${idx}">✎</button>`}
+          </div>
+        </div>`).join('');
+      while (tmp.firstChild) frag.appendChild(tmp.firstChild);
+      cardsContainer.innerHTML = '';
+      cardsContainer.appendChild(frag);
       return;
     }
     const tableBody = $('#journalTableBody');
     if (tableBody) {
-      tableBody.innerHTML = filtered.map(({ r }) => `<tr>
+      const tmp = document.createElement('div');
+      tmp.innerHTML = `<table><tbody>${filtered.map(({ r }) => `<tr>
         <td class="num">${r.dup ? '<span class="dup-star">★</span>' : ''}${esc(r.num)}</td>
         <td class="c2">${esc(r.reg)}</td>
         <td class="c3">${esc(r.year)}</td>
@@ -343,7 +366,10 @@
         <td class="c22">${esc(r.fact)}</td>
         <td class="c23">${esc(r.ease)}</td>
         <td class="c24">${esc(r.apts)}</td>
-      </tr>`).join('');
+      </tr>`).join('')}</tbody></table>`;
+      const newBody = tmp.querySelector('tbody');
+      tableBody.innerHTML = '';
+      while (newBody.firstChild) tableBody.appendChild(newBody.firstChild);
     }
   }
 
@@ -351,10 +377,10 @@
     if (!currentUser || !ghToken) { renderLoginBox(app); return; }
     const list = getFilteredJournalList();
     const sum = buildSummary(list.map(x => x.r));
-    const monthOpts = MONTHS.map((k, i) => {
-      const names = ['Янв','Фев','Мар','Апр','Май','Июн','Июл','Авг','Сен','Окт','Ноя','Дек'];
-      return `<option value="${k}" ${filterMonth===k?'selected':''}>${names[i]}</option>`;
-    }).join('');
+    const monthNames = ['Янв','Фев','Мар','Апр','Май','Июн','Июл','Авг','Сен','Окт','Ноя','Дек'];
+    const monthOpts = MONTHS.map((k, i) =>
+      `<option value="${k}" ${filterMonth===k?'selected':''}>${monthNames[i]}</option>`
+    ).join('');
 
     let html = `
       <div class="topbar">
@@ -426,17 +452,16 @@
             journalRecords = meta.data; saveJournal();
           }
         } catch (err) { alert('Ошибка входа: ' + err.message); }
+        invalidateListCache();
         render();
       };
     }
   }
 
   // ---------- Редактор записи ----------
-  let editorIdx = null;
   function openJournalEditor(idx) {
     if (viewingOther) return;
     const rec = journalRecords[idx]; if (!rec) return;
-    editorIdx = idx;
     const months = ['январь','февраль','март','апрель','май','июнь','июль','август','сентябрь','октябрь','ноябрь','декабрь'];
     const monthFields = months.map((name, i) => {
       const key = MONTHS[i];
@@ -487,11 +512,10 @@
     $('#j_delete').onclick = async () => {
       if (!confirm(`Удалить запись № ${rec.num}?`)) return;
       journalRecords.splice(idx, 1);
-      saveJournal(); closeModal(); render();
-      if (ghToken && currentUser) { try { await ghSaveFile(currentUser, journalRecords); } catch(e) {} }
+      saveJournal(); closeModal(); render(); syncToGithub();
     };
 
-    $('#j_save').onclick = async () => {
+    $('#j_save').onclick = () => {
       const newRec = {
         num: ($('#j_num').value||'').trim(),
         reg: ($('#j_reg').value||'').trim(),
@@ -516,8 +540,7 @@
       if (dupIdx !== -1) showDuplicateDialog(newRec, idx, dupIdx);
       else {
         journalRecords[idx] = newRec;
-        saveJournal(); closeModal(); render();
-        if (ghToken && currentUser) { try { await ghSaveFile(currentUser, journalRecords); } catch(e) {} }
+        saveJournal(); closeModal(); render(); syncToGithub();
       }
     };
   }
@@ -550,23 +573,20 @@
       </div>
     `, () => {});
 
-    $('#dupSave').onclick = async () => {
+    $('#dupSave').onclick = () => {
       newRec.dup = true;
       journalRecords.splice(currentIdx + 1, 0, newRec);
-      saveJournal(); closeModal(); render();
-      if (ghToken && currentUser) { try { await ghSaveFile(currentUser, journalRecords); } catch(e) {} }
+      saveJournal(); closeModal(); render(); syncToGithub();
     };
-    $('#dupUpdate').onclick = async () => {
+    $('#dupUpdate').onclick = () => {
       if (!confirm('Все данные существующей записи будут перезаписаны. Продолжить?')) return;
       journalRecords[dupIdx] = newRec;
-      saveJournal(); closeModal(); render();
-      if (ghToken && currentUser) { try { await ghSaveFile(currentUser, journalRecords); } catch(e) {} }
+      saveJournal(); closeModal(); render(); syncToGithub();
     };
-    $('#dupDelete').onclick = async () => {
+    $('#dupDelete').onclick = () => {
       journalRecords.splice(dupIdx, 1);
       journalRecords.splice(dupIdx, 0, newRec);
-      saveJournal(); closeModal(); render();
-      if (ghToken && currentUser) { try { await ghSaveFile(currentUser, journalRecords); } catch(e) {} }
+      saveJournal(); closeModal(); render(); syncToGithub();
     };
   }
 
@@ -650,39 +670,57 @@
     }
   }
 
-  // ---------- Рендер ----------
+  // ---------- Рендер (rAF) ----------
+  let renderScheduled = false;
   function render() {
-    const app = $('#app');
-    if (view === 'table') renderJournalTable(app);
-    else if (view === 'users') renderUsersView(app);
-    else renderJournalCards(app);
-    bindEvents();
-    renderBottomNav();
+    if (renderScheduled) return;
+    renderScheduled = true;
+    requestAnimationFrame(() => {
+      renderScheduled = false;
+      const app = $('#app');
+      if (view === 'table') renderJournalTable(app);
+      else if (view === 'users') renderUsersView(app);
+      else renderJournalCards(app);
+      bindEvents();
+      updateBottomNav();
+    });
   }
 
-  // ---------- Нижняя панель ----------
-  function renderBottomNav() {
-    let navEl = document.getElementById('bottomNav');
-    if (!navEl) {
-      navEl = document.createElement('nav');
-      navEl.id = 'bottomNav';
-      navEl.className = 'bottom-nav';
-      document.body.appendChild(navEl);
+  // ---------- Нижняя панель (создаётся один раз) ----------
+  let bottomNavEl = null;
+  function ensureBottomNav() {
+    if (bottomNavEl) return bottomNavEl;
+    bottomNavEl = document.getElementById('bottomNav');
+    if (!bottomNavEl) {
+      bottomNavEl = document.createElement('nav');
+      bottomNavEl.id = 'bottomNav';
+      bottomNavEl.className = 'bottom-nav';
+      document.body.appendChild(bottomNavEl);
     }
-    navEl.innerHTML = `
-      <button class="nav-item ${view==='cards'?'active':''}" data-bn="cards"><span class="ic">📋</span>Журнал</button>
-      <button class="nav-item ${view==='table'?'active':''}" data-bn="table"><span class="ic">▦</span>Таблица</button>
-      <button class="nav-item ${view==='users'?'active':''}" data-bn="users"><span class="ic">👥</span>Люди</button>
-      <button class="nav-item" data-bn="settings"><span class="ic">⚙️</span>Настройки</button>
-    `;
-    navEl.querySelectorAll('[data-bn]').forEach(b => {
-      b.onclick = () => {
+    return bottomNavEl;
+  }
+  function updateBottomNav() {
+    const navEl = ensureBottomNav();
+    if (!navEl.dataset.built) {
+      navEl.innerHTML = `
+        <button class="nav-item" data-bn="cards"><span class="ic">📋</span>Журнал</button>
+        <button class="nav-item" data-bn="table"><span class="ic">▦</span>Таблица</button>
+        <button class="nav-item" data-bn="users"><span class="ic">👥</span>Люди</button>
+        <button class="nav-item" data-bn="settings"><span class="ic">⚙️</span>Настройки</button>
+      `;
+      navEl.dataset.built = '1';
+      navEl.addEventListener('click', (e) => {
+        const b = e.target.closest('[data-bn]');
+        if (!b) return;
         const bn = b.dataset.bn;
-        if (bn === 'cards') { view = 'cards'; render(); }
-        else if (bn === 'table') { view = 'table'; render(); }
+        if (bn === 'cards') { view = 'cards'; invalidateListCache(); render(); }
+        else if (bn === 'table') { view = 'table'; invalidateListCache(); render(); }
         else if (bn === 'users') { view = 'users'; render(); }
         else if (bn === 'settings') { openSettingsModal(); }
-      };
+      });
+    }
+    navEl.querySelectorAll('[data-bn]').forEach(b => {
+      b.classList.toggle('active', b.dataset.bn === view);
     });
   }
 
@@ -710,13 +748,8 @@
     `, () => {});
 
     document.querySelectorAll('[data-theme-set]').forEach(b => {
-      b.onclick = () => {
-        setTheme(b.dataset.themeSet);
-        closeModal();
-        render();
-      };
+      b.onclick = () => { setTheme(b.dataset.themeSet); closeModal(); render(); };
     });
-
     $('#setUpdates').onclick = () => { closeModal(); openUpdatesModal(); };
     $('#setBug').onclick = () => { closeModal(); openBugModal(); };
     $('#setExport').onclick = () => { closeModal(); exportData(); };
@@ -770,7 +803,7 @@
             const arr = Array.isArray(p) ? p : (p.journal || null);
             if (!Array.isArray(arr)) { alert('Некорректный файл'); return; }
             journalRecords = arr;
-            saveJournal(); closeModal(); render();
+            saveJournal(); closeModal(); invalidateListCache(); render();
           } catch(err) { alert('Ошибка: ' + err.message); }
         };
         reader.readAsText(file);
@@ -786,6 +819,7 @@
       <div class="modal-actions"><button type="button" class="btn btn-accent" data-modal-cancel>Закрыть</button></div>
     `, () => {});
     localStorage.setItem(UPDATES_SEEN_KEY, text.slice(0, 200));
+    localStorage.setItem(UPDATES_TS_KEY, String(Date.now()));
   }
   function openBugModal() {
     openModal(`
@@ -810,51 +844,97 @@
     });
   }
 
-  // ---------- События ----------
+  // ---------- Глобальные обработчики (один раз) ----------
+  function setupGlobalHandlers() {
+    $('#modalBackdrop').addEventListener('click', (e) => {
+      if (e.target.id === 'modalBackdrop') closeModal();
+    });
+    document.addEventListener('click', (e) => {
+      const cancelBtn = e.target.closest('[data-modal-cancel]');
+      if (cancelBtn) { e.preventDefault(); closeModal(); return; }
+      const submitBtn = e.target.closest('[data-modal-submit]');
+      if (submitBtn) {
+        e.preventDefault();
+        const form = submitBtn.closest('form') || $('#modalContent form');
+        if (form && modalSubmitHandler) {
+          const fd = new FormData(form);
+          const obj = {};
+          for (const [k, v] of fd.entries()) obj[k] = v;
+          modalSubmitHandler(obj);
+        }
+      }
+    });
+  }
+
+  // ---------- Делегирование кликов по #app ----------
+  let appClickBound = false;
+  function bindAppClick() {
+    if (appClickBound) return;
+    appClickBound = true;
+    const app = $('#app');
+    app.addEventListener('click', (e) => {
+      const t = e.target;
+      const jEdit = t.closest('[data-jedit]');
+      if (jEdit) { openJournalEditor(Number(jEdit.dataset.jedit)); return; }
+      const jCard = t.closest('[data-jidx]');
+      if (jCard && !t.closest('button')) { if (!viewingOther) openJournalEditor(Number(jCard.dataset.jidx)); return; }
+      const openUser = t.closest('[data-open-user]');
+      if (openUser) { loadOtherJournal(openUser.dataset.openUser); return; }
+    });
+  }
+
+  // ---------- Поиск (дебаунс) ----------
+  const onSearchInputDebounced = debounce((val) => {
+    searchQuery = val;
+    invalidateListCache();
+    updateJournalListContainer();
+  }, 200);
+
   function bindEvents() {
     const app = $('#app');
     if (!app) return;
 
     const btnBackCards = $('#btnBackCards');
-    if (btnBackCards) btnBackCards.onclick = () => { view = 'cards'; render(); };
+    if (btnBackCards) btnBackCards.onclick = () => { view = 'cards'; invalidateListCache(); render(); };
 
     const btnSync = $('#btnSync');
     if (btnSync) btnSync.onclick = syncJournalNow;
     const btnReturnOwn = $('#btnReturnOwn');
-    if (btnReturnOwn) btnReturnOwn.onclick = () => { viewingOther = null; render(); };
+    if (btnReturnOwn) btnReturnOwn.onclick = () => { viewingOther = null; invalidateListCache(); render(); };
 
     const btnSortNumAsc = $('#btnSortNumAsc');
     if (btnSortNumAsc) btnSortNumAsc.onclick = () => {
       sortDir = 'asc'; sortDate = '';
       localStorage.setItem(SORT_KEY, sortDir);
       localStorage.setItem(SORT_DATE_KEY, '');
-      applySort(); saveJournal(); render();
+      applySort(); saveJournal(); invalidateListCache(); render();
     };
     const btnSortNumDesc = $('#btnSortNumDesc');
     if (btnSortNumDesc) btnSortNumDesc.onclick = () => {
       sortDir = 'desc'; sortDate = '';
       localStorage.setItem(SORT_KEY, sortDir);
       localStorage.setItem(SORT_DATE_KEY, '');
-      applySort(); saveJournal(); render();
+      applySort(); saveJournal(); invalidateListCache(); render();
     };
     const btnSortDateCalv = $('#btnSortDateCalv');
     if (btnSortDateCalv) btnSortDateCalv.onclick = () => {
       sortDir = ''; sortDate = 'calving';
       localStorage.setItem(SORT_KEY, '');
       localStorage.setItem(SORT_DATE_KEY, sortDate);
-      applySort(); saveJournal(); render();
+      applySort(); saveJournal(); invalidateListCache(); render();
     };
     const btnSortDateExp = $('#btnSortDateExp');
     if (btnSortDateExp) btnSortDateExp.onclick = () => {
       sortDir = ''; sortDate = 'expect';
       localStorage.setItem(SORT_KEY, '');
       localStorage.setItem(SORT_DATE_KEY, sortDate);
-      applySort(); saveJournal(); render();
+      applySort(); saveJournal(); invalidateListCache(); render();
     };
 
     const filterMonthEl = $('#filterMonth');
     if (filterMonthEl) filterMonthEl.onchange = (e) => {
       filterMonth = e.target.value;
+      invalidateListCache();
       render();
     };
     const btnCSV = $('#btnCSV');
@@ -862,41 +942,23 @@
 
     const searchInput = $('#searchInput');
     if (searchInput) {
-      searchInput.addEventListener('input', (e) => {
-        searchQuery = e.target.value;
-        updateJournalListContainer();
-      });
+      searchInput.addEventListener('input', (e) => onSearchInputDebounced(e.target.value));
     }
-
-    app.onclick = (e) => {
-      const t = e.target;
-      const jEdit = t.closest('[data-jedit]');
-      if (jEdit) { openJournalEditor(Number(jEdit.dataset.jedit)); return; }
-      const jCard = t.closest('[data-jidx]');
-      if (jCard && !t.closest('button')) { if (!viewingOther) openJournalEditor(Number(jCard.dataset.jidx)); return; }
-      const openUser = t.closest('[data-open-user]');
-      if (openUser) {
-        const name = openUser.dataset.openUser;
-        (async () => {
-          await loadOtherJournal(name);
-        })();
-        return;
-      }
-    };
 
     const fabAdd = $('#fabAdd');
     if (fabAdd) {
-      fabAdd.onclick = async () => {
+      fabAdd.onclick = () => {
         const startNum = journalRecords.length + 1;
         journalRecords.push(createEmptyRecord(startNum));
-        saveJournal(); render();
-        if (ghToken && currentUser) { try { await ghSaveFile(currentUser, journalRecords); } catch(e) {} }
+        saveJournal(); render(); syncToGithub();
       };
     }
   }
 
-  // ---------- Уведомление о новой версии ----------
+  // ---------- Уведомление о новой версии (не чаще раза в 10 мин) ----------
   async function checkUpdatesOnStart() {
+    const last = Number(localStorage.getItem(UPDATES_TS_KEY) || 0);
+    if (Date.now() - last < 10 * 60 * 1000) return;
     const text = await ghGetUpdatesText();
     const seen = localStorage.getItem(UPDATES_SEEN_KEY);
     const sig = text.slice(0, 200);
@@ -913,6 +975,7 @@
       `, () => {});
       $('#btnGoUpdates').onclick = () => {
         localStorage.setItem(UPDATES_SEEN_KEY, sig);
+        localStorage.setItem(UPDATES_TS_KEY, String(Date.now()));
         closeModal();
         openUpdatesModal();
       };
@@ -922,7 +985,9 @@
   // ---------- Старт ----------
   loadJournal();
   applyTheme();
+  setupGlobalHandlers();
+  bindAppClick();
   render();
-  setTimeout(checkUpdatesOnStart, 600);
+  setTimeout(checkUpdatesOnStart, 800);
 
 })();
