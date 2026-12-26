@@ -1,5 +1,5 @@
 /* =========================================================
-   РАБОТА — style.css (только журнал + темы)
+   РАБОТА — style.css (только журнал + темы, v30)
    ========================================================= */
 
 :root {
@@ -94,6 +94,9 @@ body.test-mode { padding-top: 5px; }
 .card {
   background: var(--card); border-radius: var(--radius); padding: 14px 16px;
   margin-bottom: 10px; box-shadow: var(--shadow); transition: background .15s ease; position: relative;
+  contain: layout style paint;
+  content-visibility: auto;
+  contain-intrinsic-size: 0 72px;
 }
 .card:active { background: var(--card-hover); }
 .card h3 { margin: 0 0 4px; font-size: 17px; font-weight: 700; }
@@ -219,9 +222,7 @@ body.test-mode { padding-top: 5px; }
 .summary .box.ok .v { color: var(--success); }
 
 .card.overdue { border: 1px solid var(--danger); }
-.card.overdue .item-title::after {
-  content: ' ⚠'; color: var(--danger);
-}
+.card.overdue .item-title::after { content: ' ⚠'; color: var(--danger); }
 
 /* ---------- Нижняя панель ---------- */
 .bottom-nav {
