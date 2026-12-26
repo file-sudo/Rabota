@@ -1,4 +1,4 @@
-const CACHE = 'rabota-v30';
+const CACHE = 'rabota-v31';
 const FILES = [
   './',
   './index.html',

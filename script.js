@@ -549,8 +549,8 @@ function getFilteredJournalList() {
   const list = viewingOther ? viewingOther.records : journalRecords;
   return list.map((r, idx) => ({ r, idx })).filter(({ r }) => {
     if (!q) return true;
-    return String(r.num||'').toLowerCase().includes(q) ||
-      String(r.reg||'').toLowerCase().includes(q);
+    if (journalSearchMode === 'c24') return String(r.apts||'').toLowerCase().includes(q);
+    return String(r.reg||'').toLowerCase().includes(q);
   });
 }
 
@@ -601,6 +601,9 @@ function renderJournalCards(app) {
   let html = `
     <div class="topbar" id="swipeBar">
       <div class="title">${esc(viewingOther ? ('Журнал: ' + viewingOther.name) : getJournalName())}</div>
+      <button class="btn btn-icon btn-ghost" id="btnOtherJournal" title="Чужой журнал">👥</button>
+      <button class="btn btn-icon btn-ghost" id="btnSync" title="Синхронизировать">🔄</button>
+      <button class="btn btn-icon btn-ghost" id="btnJournalTableView" title="Таблица">▦</button>
     </div>
   `;
   if (viewingOther) {
@@ -610,8 +613,12 @@ function renderJournalCards(app) {
     </div>`;
   }
   html += `
+    <div class="journal-search-mode">
+      <button class="btn ${journalSearchMode==='c2'?'active':'btn-ghost'}" data-smode="c2">AITS+кличка</button>
+      <button class="btn ${journalSearchMode==='c24'?'active':'btn-ghost'}" data-smode="c24">AITS (24)</button>
+    </div>
     <div class="journal-search">
-      <input type="search" id="searchInput" placeholder="Поиск по номеру или кличке..." value="${esc(searchQuery)}" inputmode="text" autocomplete="off">
+      <input type="search" id="searchInput" placeholder="Поиск..." value="${esc(searchQuery)}" inputmode="text" autocomplete="off">
     </div>
     <div id="journalCardsList"></div>
   `;
@@ -781,6 +788,8 @@ function renderJournalTable(app) {
     <div class="topbar" id="swipeBar">
       <button class="btn btn-icon btn-ghost" id="btnSort" title="Сортировка по номеру">${sortDir === 'desc' ? '↓' : '↑'}</button>
       <div class="title">${esc(viewingOther ? ('Журнал: ' + viewingOther.name) : getJournalName())}</div>
+      <button class="btn btn-icon btn-ghost" id="btnOtherJournal" title="Чужой журнал">👥</button>
+      <button class="btn btn-icon btn-ghost" id="btnJournalCardsView" title="Карточки">☰</button>
     </div>
   `;
   if (viewingOther) {
@@ -790,8 +799,12 @@ function renderJournalTable(app) {
     </div>`;
   }
   html += `
+    <div class="journal-search-mode">
+      <button class="btn ${journalSearchMode==='c2'?'active':'btn-ghost'}" data-smode="c2">AITS+кличка</button>
+      <button class="btn ${journalSearchMode==='c24'?'active':'btn-ghost'}" data-smode="c24">AITS (24)</button>
+    </div>
     <div class="journal-search">
-      <input type="search" id="searchInput" placeholder="Поиск по номеру или кличке..." value="${esc(searchQuery)}" inputmode="text" autocomplete="off">
+      <input type="search" id="searchInput" placeholder="Поиск..." value="${esc(searchQuery)}" inputmode="text" autocomplete="off">
     </div>
     <div class="journal-wrap">
       <table class="journal-table">
@@ -851,6 +864,10 @@ function renderMainCategories(app) {
   let html = `
     <div class="topbar" id="swipeBar">
       <div class="title">Мои категории</div>
+      <button class="btn btn-icon btn-ghost" id="btnUpdates" title="Обновления и баги">ℹ️</button>
+      <button class="btn btn-ghost" id="btnExport">⇩</button>
+      <button class="btn btn-ghost" id="btnImport">⇧</button>
+      <button class="btn btn-ghost" id="btnCompleted">✓</button>
     </div>
     <div class="search-wrap"><input type="search" id="searchInput" placeholder="Поиск категорий..." value="${esc(searchQuery)}"></div>
   `;
@@ -978,35 +995,18 @@ function renderBottomNav() {
     document.body.appendChild(navEl);
   }
   const isMain = mode === 'main';
-  if (isMain) {
-    navEl.innerHTML = `
-      <button class="nav-item ${nav.view === 'categories' ? 'active' : ''}" data-bn="home"><span class="ic">🏠</span>Главная</button>
-      <button class="nav-item" data-bn="journal"><span class="ic">📋</span>Журнал</button>
-      <button class="nav-item" data-bn="create"><span class="ic">➕</span>Создать</button>
-      <button class="nav-item" data-bn="print"><span class="ic">🖨</span>Печать</button>
-      <button class="nav-item" data-bn="settings"><span class="ic">⚙️</span>Настройки</button>
-    `;
-  } else {
-    navEl.innerHTML = `
-      <button class="nav-item" data-bn="home"><span class="ic">🏠</span>Главная</button>
-      <button class="nav-item ${nav.view !== 'journal_table' ? 'active' : ''}" data-bn="journal"><span class="ic">📋</span>Журнал</button>
-      <button class="nav-item" data-bn="users"><span class="ic">👥</span>Пользователи</button>
-      <button class="nav-item ${nav.view === 'journal_table' ? 'active' : ''}" data-bn="table"><span class="ic">▦</span>Таблица</button>
-      <button class="nav-item" data-bn="sync"><span class="ic">🔄</span>Синхр.</button>
-      <button class="nav-item" data-bn="settings"><span class="ic">⚙️</span>Настройки</button>
-    `;
-  }
+  navEl.innerHTML = `
+    <button class="nav-item ${isMain && nav.view === 'categories' ? 'active' : ''}" data-bn="home"><span class="ic">🏠</span>Главная</button>
+    <button class="nav-item ${mode === 'test' ? 'active' : ''}" data-bn="journal"><span class="ic">📋</span>Журнал</button>
+    <button class="nav-item" data-bn="create"><span class="ic">➕</span>Создать</button>
+    <button class="nav-item" data-bn="print"><span class="ic">🖨</span>Печать</button>
+    <button class="nav-item" data-bn="settings"><span class="ic">⚙️</span>Настройки</button>
+  `;
   navEl.querySelectorAll('[data-bn]').forEach(b => {
     b.onclick = () => {
       const bn = b.dataset.bn;
       if (bn === 'home') { switchMode('main'); goCategories(); }
-      else if (bn === 'journal') {
-        switchMode('test');
-        if (nav.view === 'journal_table') { nav.view = 'categories'; render(); }
-      }
-      else if (bn === 'users') openOtherJournalPicker();
-      else if (bn === 'table') { nav.view = 'journal_table'; render(); }
-      else if (bn === 'sync') syncJournalNow();
+      else if (bn === 'journal') { switchMode('test'); }
       else if (bn === 'create') {
         if (mode === 'main') {
           if (nav.view === 'categories') addCategory();
@@ -1025,10 +1025,10 @@ function renderBottomNav() {
           else if (nav.view === 'tasks') printObject(nav.catId, nav.objId);
           else alert('Откройте категорию или объект, чтобы распечатать');
         } else {
-          alert('Печать журнала: воспользуйтесь печатью браузера');
+          alert('Печать журнала: откройте запись или воспользуйтесь печатью браузера');
         }
       }
-      else if (bn === 'settings') openSettingsModal();
+      else if (bn === 'settings') { openSettingsModal(); }
     };
   });
 }
@@ -1038,68 +1038,19 @@ function openSettingsModal() {
   openModal(`
     <h3>Настройки</h3>
     <div class="field"><label>Тема приложения</label></div>
-    <div class="settings-actions">
-      <button type="button" class="btn btn-ghost" data-theme-set="default">🌙 Ночь + фиолетовый</button>
-      <button type="button" class="btn btn-ghost" data-theme-set="blue">🌊 Синий + голубой</button>
-      <button type="button" class="btn btn-ghost" data-theme-set="crimson">🔴 Тёмный + красный</button>
+    <div class="modal-actions" style="flex-direction:column;">
+      <button type="button" class="btn btn-ghost" data-theme-set="default">Ночь + фиолетовый</button>
+      <button type="button" class="btn btn-ghost" data-theme-set="blue">Синий / голубой</button>
+      <button type="button" class="btn btn-ghost" data-theme-set="crimson">Тёмный + красный</button>
+      <button type="button" class="btn btn-accent" data-modal-cancel>Закрыть</button>
     </div>
-    <div class="settings-section">
-      <div class="settings-section-title">Данные</div>
-      <button type="button" class="btn btn-ghost" id="settingsExport">Экспорт данных (JSON)</button>
-      <button type="button" class="btn btn-ghost" id="settingsImport">Импорт данных (JSON)</button>
-      <button type="button" class="btn btn-ghost" id="settingsCompleted">Архив выполненных задач</button>
-    </div>
-    <div class="settings-section">
-      <div class="settings-section-title">Информация</div>
-      <button type="button" class="btn btn-ghost" id="settingsUpdates">Обновления</button>
-      <button type="button" class="btn btn-ghost" id="settingsBug">Сообщить о баге</button>
-      <div class="settings-version">Версия приложения: <strong>v30</strong></div>
-    </div>
-    <div class="settings-section">
-      <div class="settings-section-title">Обслуживание</div>
-      <button type="button" class="btn btn-ghost" id="settingsClearCache">Очистить кэш приложения</button>
-      <button type="button" class="btn btn-ghost" id="settingsSwitchUser">Сменить пользователя</button>
-    </div>
-    <div class="modal-actions"><button type="button" class="btn btn-accent" data-modal-cancel>Закрыть</button></div>
   `, () => {});
-
   document.querySelectorAll('[data-theme-set]').forEach(b => {
     b.onclick = () => {
       setTheme(b.dataset.themeSet);
       closeModal();
       render();
     };
-  });
-  const bindSetting = (id, fn) => {
-    const el = document.getElementById(id);
-    if (el) el.onclick = fn;
-  };
-  bindSetting('settingsExport', () => { closeModal(); exportData(); });
-  bindSetting('settingsImport', () => { closeModal(); importData(); });
-  bindSetting('settingsCompleted', () => { closeModal(); goCompleted(); });
-  bindSetting('settingsUpdates', () => { closeModal(); openUpdatesModal(); });
-  bindSetting('settingsBug', () => { closeModal(); openBugModal(); });
-  bindSetting('settingsClearCache', async () => {
-    if (!confirm('Очистить кэш приложения? Локальные задачи и журналы не будут удалены.')) return;
-    try {
-      if ('caches' in window) {
-        const keys = await caches.keys();
-        await Promise.all(keys.filter(k => k.startsWith('rabota-')).map(k => caches.delete(k)));
-      }
-      alert('Кэш очищен. Приложение будет перезагружено.');
-      location.reload();
-    } catch (e) {
-      alert('Не удалось очистить кэш: ' + e.message);
-    }
-  });
-  bindSetting('settingsSwitchUser', () => {
-    if (!confirm('Выйти из текущего журнала и выбрать другого пользователя?')) return;
-    localStorage.removeItem(USER_KEY);
-    currentUser = '';
-    viewingOther = null;
-    journalRecords = [];
-    closeModal();
-    render();
   });
 }
 
@@ -1220,8 +1171,17 @@ function bindEvents() {
     };
   }
 
+  const btnSync = $('#btnSync');
+  if (btnSync) btnSync.onclick = syncJournalNow;
   const btnReturnOwn = $('#btnReturnOwn');
   if (btnReturnOwn) btnReturnOwn.onclick = () => { viewingOther = null; render(); };
+  const btnOther = $('#btnOtherJournal');
+  if (btnOther) btnOther.onclick = openOtherJournalPicker;
+
+  const btnToTable = $('#btnJournalTableView');
+  if (btnToTable) btnToTable.onclick = () => { nav.view = 'journal_table'; render(); };
+  const btnToCards = $('#btnJournalCardsView');
+  if (btnToCards) btnToCards.onclick = () => { nav.view = 'categories'; render(); };
 
   const btnSort = $('#btnSort');
   if (btnSort) btnSort.onclick = () => {
@@ -1233,10 +1193,20 @@ function bindEvents() {
     if (ghToken && currentUser) ghSaveFile(currentUser, journalRecords).catch(()=>{});
   };
 
+  const btnUpdates = $('#btnUpdates');
+  if (btnUpdates) btnUpdates.onclick = openInfoMenu;
+
   const btnPrintCat = $('#btnPrintCat');
   if (btnPrintCat) btnPrintCat.onclick = () => printCategory(nav.catId);
   const btnPrintObj = $('#btnPrintObj');
   if (btnPrintObj) btnPrintObj.onclick = () => printObject(nav.catId, nav.objId);
+
+  const btnExport = $('#btnExport');
+  if (btnExport) btnExport.onclick = exportData;
+  const btnImport = $('#btnImport');
+  if (btnImport) btnImport.onclick = importData;
+  const btnCompleted = $('#btnCompleted');
+  if (btnCompleted) btnCompleted.onclick = goCompleted;
 
   app.onclick = (e) => {
     const t = e.target;
