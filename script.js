@@ -1,5 +1,5 @@
 /* =========================================================
-   РАБОТА — script.js (журнал, оптимизация, v30)
+   РАБОТА — script.js (журнал, v31)
    ========================================================= */
 
 (function () {
@@ -14,7 +14,7 @@
   const SORT_KEY = 'mini_todo_sort';
   const SORT_DATE_KEY = 'mini_todo_sort_date';
   const THEME_KEY = 'mini_todo_theme';
-  const APP_VERSION = '3.0';
+  const APP_VERSION = '3.1';
 
   const GH_OWNER = 'file-sudo';
   const GH_REPO = 'Rabota';
@@ -29,9 +29,9 @@
   let sortDir = localStorage.getItem(SORT_KEY) || '';
   let sortDate = localStorage.getItem(SORT_DATE_KEY) || '';
   let filterMonth = '';
+  let filterQuick = ''; // '' | 'soon' | 'overdue'
   let theme = localStorage.getItem(THEME_KEY) || 'default';
 
-  // Кэш отфильтрованного/отсортированного списка
   let listCache = null;
   let listCacheKey = '';
 
@@ -40,7 +40,6 @@
   const MONTHS = ['jan','feb','mar','apr','may','jun','jul','aug','sep','oct','nov','dec'];
   const ROWS_PER_PAGE = 17;
 
-  // ---------- Дебаунс ----------
   function debounce(fn, ms) {
     let t;
     return function (...args) {
@@ -49,13 +48,15 @@
     };
   }
 
-  // ---------- Утилиты ----------
   function esc(str) {
     if (str == null) return '';
     return String(str).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;');
   }
   function todayStr() {
     const d = new Date();
+    return String(d.getDate()).padStart(2,'0') + '.' + String(d.getMonth()+1).padStart(2,'0') + '.' + d.getFullYear();
+  }
+  function fmt(d) {
     return String(d.getDate()).padStart(2,'0') + '.' + String(d.getMonth()+1).padStart(2,'0') + '.' + d.getFullYear();
   }
   function parseDMY(s) {
@@ -71,6 +72,48 @@
     const t = new Date(); t.setHours(0,0,0,0);
     return Math.round((d - t) / 86400000);
   }
+  function addMonthsDays(d, months, days) {
+    const res = new Date(d.getTime());
+    res.setMonth(res.getMonth() + months);
+    res.setDate(res.getDate() + days);
+    return res;
+  }
+
+  // --- Ввод даты в месяц: "25" / "25.05" / "25.05.2026" ---
+  function parseMonthInput(val, monthIdx) {
+    const s = String(val || '').trim();
+    if (!s) return null;
+    // полная дата
+    let m = /^(\d{1,2})\.(\d{1,2})\.(\d{2,4})$/.exec(s);
+    if (m) {
+      let y = +m[3]; if (y < 100) y += 2000;
+      return new Date(y, +m[2]-1, +m[1]);
+    }
+    // день.месяц
+    m = /^(\d{1,2})\.(\d{1,2})$/.exec(s);
+    if (m) {
+      const y = new Date().getFullYear();
+      return new Date(y, +m[2]-1, +m[1]);
+    }
+    // только день
+    m = /^(\d{1,2})$/.exec(s);
+    if (m) {
+      const y = new Date().getFullYear();
+      return new Date(y, monthIdx, +m[1]);
+    }
+    return null;
+  }
+
+  // Авторасчёт ожидаемого отёла: берём самую позднюю (по дате) заполненную ячейку месяца
+  function calcExpectedFromMonths(mObj) {
+    let latest = null;
+    for (let i = 0; i < MONTHS.length; i++) {
+      const d = parseMonthInput(mObj[MONTHS[i]], i);
+      if (d && (!latest || d > latest)) latest = d;
+    }
+    if (!latest) return '';
+    return fmt(addMonthsDays(latest, 9, 7));
+  }
 
   // ---------- Тема ----------
   function applyTheme() {
@@ -83,7 +126,7 @@
     applyTheme();
   }
 
-  // ---------- Хранилище (с дебаунсом записи) ----------
+  // ---------- Хранилище ----------
   function createEmptyRecord(num) {
     return {
       num: String(num), reg: '', year: '', calving: '',
@@ -174,7 +217,6 @@
     if (!res.ok) throw new Error('GitHub save: ' + res.status);
     return true;
   }
-  // Батч-сохранение в GitHub (дебаунс 1.5 с)
   const syncToGithubDebounced = debounce(async () => {
     if (!ghToken || !currentUser || viewingOther) return;
     try { await ghSaveFile(currentUser, journalRecords); } catch (e) {}
@@ -252,6 +294,7 @@
       if (!meta.exists) { alert('Журнал пользователя «' + name + '» не найден'); return; }
       viewingOther = { name, records: meta.data || [] };
       view = 'cards';
+      filterQuick = ''; filterMonth = '';
       invalidateListCache();
       render();
     } catch (e) { alert('Ошибка: ' + e.message); }
@@ -274,12 +317,14 @@
     return r.m && String(r.m[monthKey] || '').trim() !== '';
   }
   function getFilteredJournalList() {
-    const key = [searchQuery, filterMonth, viewingOther ? viewingOther.name : '', journalRecords.length].join('|');
+    const key = [searchQuery, filterMonth, filterQuick, viewingOther ? viewingOther.name : '', journalRecords.length].join('|');
     if (listCache && listCacheKey === key) return listCache;
 
     const q = searchQuery.trim().toLowerCase();
     const list = viewingOther ? viewingOther.records : journalRecords;
     const result = list.map((r, idx) => ({ r, idx })).filter(({ r }) => {
+      if (filterQuick === 'soon' && !isSoon(r)) return false;
+      if (filterQuick === 'overdue' && !isOverdue(r)) return false;
       if (filterMonth && !monthHasDate(r, filterMonth)) return false;
       if (!q) return true;
       return String(r.num || '').toLowerCase().includes(q)
@@ -339,7 +384,7 @@
             <div class="item-sub">Отёл: ${esc(r.calving)||'—'} · Сервис: ${esc(r.service)||'—'} дн.${r.expect ? ' · Ожид.: ' + esc(r.expect) : ''}</div>
           </div>
           <div class="actions">
-            ${viewingOther ? '' : `<button class="btn btn-icon btn-ghost" data-jedit="${idx}">✎</button>`}
+            ${viewingOther ? `<button class="btn btn-icon btn-ghost" data-jview="${idx}">👁</button>` : `<button class="btn btn-icon btn-ghost" data-jedit="${idx}">✎</button>`}
           </div>
         </div>`).join('');
       while (tmp.firstChild) frag.appendChild(tmp.firstChild);
@@ -375,8 +420,8 @@
 
   function renderJournalCards(app) {
     if (!currentUser || !ghToken) { renderLoginBox(app); return; }
-    const list = getFilteredJournalList();
-    const sum = buildSummary(list.map(x => x.r));
+    const allList = viewingOther ? viewingOther.records : journalRecords;
+    const sum = buildSummary(allList);
     const monthNames = ['Янв','Фев','Мар','Апр','Май','Июн','Июл','Авг','Сен','Окт','Ноя','Дек'];
     const monthOpts = MONTHS.map((k, i) =>
       `<option value="${k}" ${filterMonth===k?'selected':''}>${monthNames[i]}</option>`
@@ -396,9 +441,15 @@
     }
     html += `
       <div class="summary">
-        <div class="box"><div class="v">${sum.total}</div><div class="l">Записей</div></div>
-        <div class="box ok"><div class="v">${sum.soon}</div><div class="l">Скоро (30 дн.)</div></div>
-        <div class="box ${sum.overdue?'warn':''}"><div class="v">${sum.overdue}</div><div class="l">Просрочено</div></div>
+        <div class="box ${filterQuick===''?'active-filter':''}" data-quick="">
+          <div class="v">${sum.total}</div><div class="l">Записей</div>
+        </div>
+        <div class="box ok ${filterQuick==='soon'?'active-filter':''}" data-quick="soon">
+          <div class="v">${sum.soon}</div><div class="l">Скоро (30 дн.)</div>
+        </div>
+        <div class="box ${sum.overdue?'warn':''} ${filterQuick==='overdue'?'active-filter':''}" data-quick="overdue">
+          <div class="v">${sum.overdue}</div><div class="l">Просрочено</div>
+        </div>
       </div>
       <div class="journal-search">
         <input type="search" id="searchInput" placeholder="Поиск: номер или кличка..." value="${esc(searchQuery)}" inputmode="text" autocomplete="off">
@@ -458,91 +509,115 @@
     }
   }
 
-  // ---------- Редактор записи ----------
-  function openJournalEditor(idx) {
-    if (viewingOther) return;
-    const rec = journalRecords[idx]; if (!rec) return;
+  // ---------- Редактор / просмотр записи ----------
+  function openJournalEditor(idx, readOnly) {
+    const source = viewingOther ? viewingOther.records : journalRecords;
+    const rec = source[idx]; if (!rec) return;
+    const ro = !!readOnly || !!viewingOther;
+
     const months = ['январь','февраль','март','апрель','май','июнь','июль','август','сентябрь','октябрь','ноябрь','декабрь'];
     const monthFields = months.map((name, i) => {
       const key = MONTHS[i];
-      return `<div class="field"><label>${name}</label><input data-m="${key}" value="${esc(rec.m && rec.m[key])}"></div>`;
+      const v = esc(rec.m && rec.m[key]);
+      return `<div class="field"><label>${name}</label><input data-m="${key}" value="${v}" ${ro?'readonly':''}></div>`;
     }).join('');
+    const dis = ro ? 'readonly' : '';
+
     openModal(`
       <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:14px;">
         <button type="button" class="btn btn-icon btn-ghost" id="j_prev">←</button>
-        <h3 style="margin:0;">Запись № ${esc(rec.num)}</h3>
+        <h3 style="margin:0;">${ro ? 'Просмотр' : 'Запись'} № ${esc(rec.num)}</h3>
         <button type="button" class="btn btn-icon btn-ghost" id="j_next">→</button>
-        <button type="button" class="btn btn-icon btn-ghost" id="j_delete" title="Удалить" style="color:var(--danger);">🗑</button>
+        ${ro ? '' : `<button type="button" class="btn btn-icon btn-ghost" id="j_delete" title="Удалить" style="color:var(--danger);">🗑</button>`}
       </div>
       <div style="border:1px solid var(--border);border-radius:12px;padding:10px 12px;margin-bottom:12px;">
-        <div class="field"><label>№ п/п</label><input id="j_num" value="${esc(rec.num)}"></div>
-        <div class="field"><label>Рег. номер AITS, кличка</label><input id="j_reg" value="${esc(rec.reg)}"></div>
-        <div class="field"><label>Год рождения</label><input id="j_year" value="${esc(rec.year)}"></div>
-        <div class="field"><label>Дата последнего отёла</label><input id="j_calving" value="${esc(rec.calving)}"></div>
+        <div class="field"><label>№ п/п</label><input id="j_num" value="${esc(rec.num)}" ${dis}></div>
+        <div class="field"><label>Рег. номер AITS, кличка</label><input id="j_reg" value="${esc(rec.reg)}" ${dis}></div>
+        <div class="field"><label>Год рождения</label><input id="j_year" value="${esc(rec.year)}" ${dis}></div>
+        <div class="field"><label>Дата последнего отёла</label><input id="j_calving" value="${esc(rec.calving)}" ${dis}></div>
       </div>
       <div style="border:1px solid var(--border);border-radius:12px;padding:10px 12px;margin-bottom:12px;">
-        <div class="field"><label>Какое по счёту (прошлый год)</label><input id="j_lastCount" value="${esc(rec.lastCount)}"></div>
-        <div class="field"><label>Дата (прошлый год)</label><input id="j_lastDate" value="${esc(rec.lastDate)}"></div>
-        <div class="field"><label>№ быка (прошлый год)</label><input id="j_lastBull" value="${esc(rec.lastBull)}"></div>
+        <div class="field"><label>Какое по счёту (прошлый год)</label><input id="j_lastCount" value="${esc(rec.lastCount)}" ${dis}></div>
+        <div class="field"><label>Дата (прошлый год)</label><input id="j_lastDate" value="${esc(rec.lastDate)}" ${dis}></div>
+        <div class="field"><label>№ быка (прошлый год)</label><input id="j_lastBull" value="${esc(rec.lastBull)}" ${dis}></div>
       </div>
       <div style="border:1px solid var(--border);border-radius:12px;padding:10px 12px;margin-bottom:12px;">
-        <div class="field"><label>№ быка основной</label><input id="j_planMain" value="${esc(rec.planMain)}"></div>
-        <div class="field"><label>№ быка замена</label><input id="j_planSub" value="${esc(rec.planSub)}"></div>
+        <div class="field"><label>№ быка основной</label><input id="j_planMain" value="${esc(rec.planMain)}" ${dis}></div>
+        <div class="field"><label>№ быка замена</label><input id="j_planSub" value="${esc(rec.planSub)}" ${dis}></div>
       </div>
       <div style="border:1px solid var(--border);border-radius:12px;padding:10px 12px;margin-bottom:12px;">
-        <div class="field"><label>Сервис-период, дней</label><input id="j_service" value="${esc(rec.service)}"></div>
-        <div class="field"><label>Ожидаемый отёл</label><input id="j_expect" value="${esc(rec.expect)}"></div>
-        <div class="field"><label>Фактический отёл (аборт)</label><input id="j_fact" value="${esc(rec.fact)}"></div>
-        <div class="field"><label>Лёгкость, пол приплода</label><input id="j_ease" value="${esc(rec.ease)}"></div>
-        <div class="field"><label>Рег. номер в AITS (24)</label><input id="j_apts" value="${esc(rec.apts)}"></div>
+        <div class="field"><label>Сервис-период, дней</label><input id="j_service" value="${esc(rec.service)}" ${dis}></div>
+        <div class="field"><label>Ожидаемый отёл</label><input id="j_expect" value="${esc(rec.expect)}" ${dis}></div>
+        <div class="field"><label>Фактический отёл (аборт)</label><input id="j_fact" value="${esc(rec.fact)}" ${dis}></div>
+        <div class="field"><label>Лёгкость, пол приплода</label><input id="j_ease" value="${esc(rec.ease)}" ${dis}></div>
+        <div class="field"><label>Рег. номер в AITS (24)</label><input id="j_apts" value="${esc(rec.apts)}" ${dis}></div>
       </div>
       <div style="border:1px solid var(--border);border-radius:12px;padding:10px 12px;margin-bottom:12px;">
         <div style="font-size:13px;font-weight:700;color:var(--accent);margin-bottom:8px;">Дата осеменения по месяцам</div>
         <div class="months" style="display:grid;grid-template-columns:repeat(3,1fr);gap:6px;">${monthFields}</div>
       </div>
       <div class="modal-actions">
-        <button type="button" class="btn btn-ghost" data-modal-cancel>Отмена</button>
-        <button type="button" class="btn btn-accent" id="j_save">Сохранить</button>
+        <button type="button" class="btn btn-ghost" data-modal-cancel>${ro ? 'Закрыть' : 'Отмена'}</button>
+        ${ro ? '' : `<button type="button" class="btn btn-accent" id="j_save">Сохранить</button>`}
       </div>
     `, () => {});
 
-    $('#j_prev').onclick = () => { if (idx > 0) { closeModal(); setTimeout(() => openJournalEditor(idx - 1), 50); } };
-    $('#j_next').onclick = () => { if (idx < journalRecords.length - 1) { closeModal(); setTimeout(() => openJournalEditor(idx + 1), 50); } };
+    $('#j_prev').onclick = () => { if (idx > 0) { closeModal(); setTimeout(() => openJournalEditor(idx - 1, ro), 50); } };
+    $('#j_next').onclick = () => { if (idx < source.length - 1) { closeModal(); setTimeout(() => openJournalEditor(idx + 1, ro), 50); } };
 
-    $('#j_delete').onclick = async () => {
-      if (!confirm(`Удалить запись № ${rec.num}?`)) return;
-      journalRecords.splice(idx, 1);
-      saveJournal(); closeModal(); render(); syncToGithub();
-    };
-
-    $('#j_save').onclick = () => {
-      const newRec = {
-        num: ($('#j_num').value||'').trim(),
-        reg: ($('#j_reg').value||'').trim(),
-        year: ($('#j_year').value||'').trim(),
-        calving: ($('#j_calving').value||'').trim(),
-        lastCount: ($('#j_lastCount').value||'').trim(),
-        lastDate: ($('#j_lastDate').value||'').trim(),
-        lastBull: ($('#j_lastBull').value||'').trim(),
-        planMain: ($('#j_planMain').value||'').trim(),
-        planSub: ($('#j_planSub').value||'').trim(),
-        service: ($('#j_service').value||'').trim(),
-        expect: ($('#j_expect').value||'').trim(),
-        fact: ($('#j_fact').value||'').trim(),
-        ease: ($('#j_ease').value||'').trim(),
-        apts: ($('#j_apts').value||'').trim(),
-        m: {},
-        dup: rec.dup || false
+    // Авторасчёт ожидаемого отёла при вводе даты в месяц
+    if (!ro) {
+      const monthInputs = document.querySelectorAll('[data-m]');
+      const recalc = () => {
+        const mObj = {};
+        monthInputs.forEach(inp => mObj[inp.dataset.m] = inp.value);
+        const exp = calcExpectedFromMonths(mObj);
+        const expInput = $('#j_expect');
+        if (expInput) expInput.value = exp;
       };
-      document.querySelectorAll('[data-m]').forEach(inp => newRec.m[inp.dataset.m] = inp.value);
+      monthInputs.forEach(inp => inp.addEventListener('input', recalc));
 
-      const dupIdx = findDuplicate(newRec, idx);
-      if (dupIdx !== -1) showDuplicateDialog(newRec, idx, dupIdx);
-      else {
-        journalRecords[idx] = newRec;
+      $('#j_delete').onclick = async () => {
+        if (!confirm(`Удалить запись № ${rec.num}?`)) return;
+        journalRecords.splice(idx, 1);
         saveJournal(); closeModal(); render(); syncToGithub();
-      }
-    };
+      };
+
+      $('#j_save').onclick = () => {
+        const newRec = {
+          num: ($('#j_num').value||'').trim(),
+          reg: ($('#j_reg').value||'').trim(),
+          year: ($('#j_year').value||'').trim(),
+          calving: ($('#j_calving').value||'').trim(),
+          lastCount: ($('#j_lastCount').value||'').trim(),
+          lastDate: ($('#j_lastDate').value||'').trim(),
+          lastBull: ($('#j_lastBull').value||'').trim(),
+          planMain: ($('#j_planMain').value||'').trim(),
+          planSub: ($('#j_planSub').value||'').trim(),
+          service: ($('#j_service').value||'').trim(),
+          expect: ($('#j_expect').value||'').trim(),
+          fact: ($('#j_fact').value||'').trim(),
+          ease: ($('#j_ease').value||'').trim(),
+          apts: ($('#j_apts').value||'').trim(),
+          m: {},
+          dup: rec.dup || false
+        };
+        document.querySelectorAll('[data-m]').forEach(inp => newRec.m[inp.dataset.m] = inp.value);
+
+        // Авторасчёт, если ожидаемый отёл пуст
+        if (!newRec.expect) {
+          const exp = calcExpectedFromMonths(newRec.m);
+          if (exp) newRec.expect = exp;
+        }
+
+        const dupIdx = findDuplicate(newRec, idx);
+        if (dupIdx !== -1) showDuplicateDialog(newRec, idx, dupIdx);
+        else {
+          journalRecords[idx] = newRec;
+          saveJournal(); closeModal(); render(); syncToGithub();
+        }
+      };
+    }
   }
 
   function findDuplicate(rec, ignoreIndex) {
@@ -670,7 +745,7 @@
     }
   }
 
-  // ---------- Рендер (rAF) ----------
+  // ---------- Рендер ----------
   let renderScheduled = false;
   function render() {
     if (renderScheduled) return;
@@ -686,7 +761,7 @@
     });
   }
 
-  // ---------- Нижняя панель (создаётся один раз) ----------
+  // ---------- Нижняя панель ----------
   let bottomNavEl = null;
   function ensureBottomNav() {
     if (bottomNavEl) return bottomNavEl;
@@ -844,7 +919,7 @@
     });
   }
 
-  // ---------- Глобальные обработчики (один раз) ----------
+  // ---------- Глобальные обработчики ----------
   function setupGlobalHandlers() {
     $('#modalBackdrop').addEventListener('click', (e) => {
       if (e.target.id === 'modalBackdrop') closeModal();
@@ -875,15 +950,29 @@
     app.addEventListener('click', (e) => {
       const t = e.target;
       const jEdit = t.closest('[data-jedit]');
-      if (jEdit) { openJournalEditor(Number(jEdit.dataset.jedit)); return; }
+      if (jEdit) { openJournalEditor(Number(jEdit.dataset.jedit), false); return; }
+      const jView = t.closest('[data-jview]');
+      if (jView) { openJournalEditor(Number(jView.dataset.jview), true); return; }
       const jCard = t.closest('[data-jidx]');
-      if (jCard && !t.closest('button')) { if (!viewingOther) openJournalEditor(Number(jCard.dataset.jidx)); return; }
+      if (jCard && !t.closest('button')) {
+        const idx = Number(jCard.dataset.jidx);
+        openJournalEditor(idx, !!viewingOther);
+        return;
+      }
       const openUser = t.closest('[data-open-user]');
       if (openUser) { loadOtherJournal(openUser.dataset.openUser); return; }
+      const quick = t.closest('[data-quick]');
+      if (quick) {
+        const q = quick.dataset.quick;
+        filterQuick = (filterQuick === q) ? '' : q;
+        invalidateListCache();
+        render();
+        return;
+      }
     });
   }
 
-  // ---------- Поиск (дебаунс) ----------
+  // ---------- Поиск ----------
   const onSearchInputDebounced = debounce((val) => {
     searchQuery = val;
     invalidateListCache();
@@ -900,7 +989,7 @@
     const btnSync = $('#btnSync');
     if (btnSync) btnSync.onclick = syncJournalNow;
     const btnReturnOwn = $('#btnReturnOwn');
-    if (btnReturnOwn) btnReturnOwn.onclick = () => { viewingOther = null; invalidateListCache(); render(); };
+    if (btnReturnOwn) btnReturnOwn.onclick = () => { viewingOther = null; filterQuick = ''; filterMonth = ''; invalidateListCache(); render(); };
 
     const btnSortNumAsc = $('#btnSortNumAsc');
     if (btnSortNumAsc) btnSortNumAsc.onclick = () => {
@@ -955,7 +1044,7 @@
     }
   }
 
-  // ---------- Уведомление о новой версии (не чаще раза в 10 мин) ----------
+  // ---------- Уведомление о новой версии ----------
   async function checkUpdatesOnStart() {
     const last = Number(localStorage.getItem(UPDATES_TS_KEY) || 0);
     if (Date.now() - last < 10 * 60 * 1000) return;
