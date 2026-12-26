@@ -57,10 +57,23 @@
 
   // ---------- Тема ----------
   function applyTheme() {
+    const allowedThemes = ['default', 'blue', 'crimson'];
+    if (!allowedThemes.includes(theme)) theme = 'default';
     if (theme === 'default') document.body.removeAttribute('data-theme');
     else document.body.setAttribute('data-theme', theme);
+
+    // Цвет браузерной панели на телефоне должен совпадать с фоном приложения.
+    const themeColors = {
+      default: '#18161f',
+      blue: '#0A1931',
+      crimson: '#0e0d10'
+    };
+    const metaTheme = document.querySelector('meta[name="theme-color"]');
+    if (metaTheme) metaTheme.setAttribute('content', themeColors[theme]);
+    document.documentElement.style.colorScheme = 'dark';
   }
   function setTheme(t) {
+    if (!['default', 'blue', 'crimson'].includes(t)) return;
     theme = t;
     localStorage.setItem(THEME_KEY, t);
     applyTheme();
