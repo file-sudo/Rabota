@@ -1,5 +1,5 @@
 /* =========================================================
-   РАБОТА — style.css (только журнал + темы, v30)
+   РАБОТА — style.css (журнал, темы, v31)
    ========================================================= */
 
 :root {
@@ -125,6 +125,7 @@ body.test-mode { padding-top: 5px; }
 }
 .field input:focus, .field textarea:focus, .field select:focus { border-color: var(--accent); }
 .field textarea { resize: vertical; min-height: 70px; }
+.field input[readonly] { opacity: .75; }
 
 .fab {
   position: fixed; right: 16px; bottom: 96px; width: 54px; height: 54px;
@@ -214,12 +215,14 @@ body.test-mode { padding-top: 5px; }
 }
 .summary .box {
   background: var(--card); border-radius: 12px; padding: 10px 8px; text-align: center;
-  border: 1px solid var(--border);
+  border: 1px solid var(--border); cursor: pointer;
+  transition: border-color .15s ease, background .15s ease;
 }
 .summary .box .v { font-size: 20px; font-weight: 800; }
 .summary .box .l { font-size: 11px; color: var(--text-dim); margin-top: 2px; }
 .summary .box.warn .v { color: var(--danger); }
 .summary .box.ok .v { color: var(--success); }
+.summary .box.active-filter { border-color: var(--accent); background: var(--accent-soft); }
 
 .card.overdue { border: 1px solid var(--danger); }
 .card.overdue .item-title::after { content: ' ⚠'; color: var(--danger); }
