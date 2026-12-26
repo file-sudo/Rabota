@@ -815,11 +815,6 @@
     "lastBull": "",
     "planMain": "",
     "planSub": "",
-    "service": "",
-    "expect": "",
-    "fact": "",
-    "ease": "",
-    "apts": "",
     "m": {
       "jan": "",
       "feb": "",
@@ -832,8 +827,13 @@
       "sep": "",
       "oct": "",
       "nov": "",
-      "dec": "Ст"
+      "dec": ""
     },
+    "service": "",
+    "expect": "",
+    "fact": "",
+    "ease": "",
+    "apts": "",
     "dup": false
   },
   {
